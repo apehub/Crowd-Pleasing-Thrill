@@ -1,0 +1,735 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>全民都爽快 · 逆向资产预览</title>
+<style>
+:root { --bg:#1d2024; --panel:#262a30; --line:#353b44; --text:#e6e9ee; --dim:#98a3b3; --accent:#ffb347; }
+* { box-sizing:border-box; }
+html, body { height:100%; margin:0; background:var(--bg); color:var(--text); font:13px/1.45 system-ui,"Microsoft YaHei","PingFang SC",sans-serif; }
+body { display:flex; flex-direction:column; }
+h1 { font-size:15px; margin:0 14px 0 0; white-space:nowrap; }
+h1 small { color:var(--dim); font-weight:400; }
+#play { padding:4px 10px; border:1px solid var(--accent); border-radius:12px; color:var(--accent); text-decoration:none; font-weight:600; white-space:nowrap; }
+#play:hover { background:var(--accent); color:#1d2024; }
+header { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; padding:8px 12px; background:var(--panel); border-bottom:1px solid var(--line); }
+.tabs { display:flex; flex-wrap:wrap; gap:4px; }
+.tab { padding:4px 10px; border:1px solid var(--line); border-radius:12px; background:transparent; color:var(--dim); cursor:pointer; font:inherit; white-space:nowrap; }
+.tab:hover { color:var(--text); }
+.tab.on { background:var(--accent); border-color:var(--accent); color:#1d2024; font-weight:600; }
+.tab i { font-style:normal; opacity:.7; margin-left:4px; font-size:11px; }
+header input[type=search], header select { background:#15171a; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:4px 8px; font:inherit; }
+header input[type=search] { width:190px; }
+#main { flex:1; display:flex; min-height:0; }
+#list { width:330px; flex:none; display:flex; flex-direction:column; border-right:1px solid var(--line); min-height:0; }
+#count { padding:6px 10px; color:var(--dim); border-bottom:1px solid var(--line); }
+#items { flex:1; overflow:auto; }
+.item { padding:4px 10px; cursor:pointer; border-bottom:1px solid #2a2e34; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.item:hover { background:#2e333a; }
+.item.on { background:#3a4149; color:#fff; box-shadow:inset 3px 0 0 var(--accent); }
+.item small { color:var(--dim); margin-left:8px; }
+.item .sub { display:block; color:var(--dim); font-size:11px; overflow:hidden; text-overflow:ellipsis; }
+.badge { font-style:normal; font-size:10px; margin-right:6px; padding:0 4px; border-radius:3px; background:#3d6fa8; color:#fff; }
+.badge.f { background:#8a5fb0; }
+#more { margin:8px; padding:6px; background:#15171a; color:var(--dim); border:1px solid var(--line); border-radius:4px; cursor:pointer; font:inherit; }
+#more:hover { color:var(--text); }
+#stage { flex:1; position:relative; min-width:0; background:#20242a; }
+#view, #pic { position:absolute; inset:0; width:100%; height:100%; display:block; }
+#pic { object-fit:contain; background:repeating-conic-gradient(#555 0 25%, #333 0 50%) 0 0 / 24px 24px; }
+#doc { position:absolute; inset:0; overflow:auto; }
+#hud { position:absolute; left:10px; top:10px; max-width:70%; padding:6px 10px; border-radius:6px; background:rgba(18,20,24,.78); font-size:12px; white-space:pre-wrap; pointer-events:none; }
+#hud:empty, #status:empty { display:none; }
+#status { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); padding:10px 16px; border-radius:6px; background:rgba(18,20,24,.9); }
+#tools { position:absolute; right:10px; top:10px; padding:6px 8px; border-radius:6px; background:rgba(18,20,24,.78); font-size:12px; display:flex; flex-direction:column; gap:4px; }
+#tools label { display:flex; gap:6px; align-items:center; cursor:pointer; }
+#player { position:absolute; left:10px; bottom:10px; right:10px; display:none; align-items:center; gap:10px; padding:6px 10px; border-radius:6px; background:rgba(18,20,24,.85); font-size:12px; }
+#player.show { display:flex; }
+#details { width:390px; flex:none; overflow:auto; padding:10px 12px 40px; border-left:1px solid var(--line); background:var(--panel); }
+.sec { margin-bottom:14px; }
+.h { font-weight:600; margin-bottom:4px; }
+.h b { color:var(--accent); font-weight:600; margin-left:4px; }
+.path { font:11px/1.4 Consolas,monospace; word-break:break-all; }
+.dim { color:var(--dim); font-size:12px; }
+.warn { color:#ffb0a0; white-space:pre-wrap; }
+.kv { border-collapse:collapse; }
+.kv td { padding:1px 10px 1px 0; color:var(--dim); }
+.kv td:nth-child(even) { color:var(--text); font-variant-numeric:tabular-nums; }
+.row { display:flex; align-items:center; gap:6px; padding:2px 4px; border-radius:4px; cursor:default; white-space:nowrap; overflow:hidden; }
+.row:hover { background:#2f353d; }
+.row .name { overflow:hidden; text-overflow:ellipsis; }
+.row small { color:var(--dim); margin-left:auto; flex:none; }
+.row .dir { color:var(--dim); font-size:11px; overflow:hidden; text-overflow:ellipsis; }
+.row.on { background:#3a4149; box-shadow:inset 3px 0 0 var(--accent); }
+.row.clip, .row.sound, .row.flip { cursor:pointer; }
+button, select, input[type=range] { font:inherit; color:var(--text); }
+#tools select { background:#15171a; border:1px solid var(--line); border-radius:4px; padding:2px 4px; }
+input[type=checkbox], input[type=range] { accent-color:var(--accent); }
+button { background:#15171a; border:1px solid var(--line); border-radius:4px; padding:2px 8px; cursor:pointer; }
+button:hover { border-color:var(--accent); }
+button.play { width:26px; padding:2px 0; text-align:center; flex:none; }
+button[disabled] { opacity:.4; cursor:default; }
+.thumbs { display:flex; flex-wrap:wrap; gap:4px; }
+.thumbs img { width:56px; height:56px; object-fit:contain; background:repeating-conic-gradient(#555 0 25%, #333 0 50%) 0 0 / 12px 12px; border:1px solid var(--line); }
+.thumbs .none { width:56px; height:56px; display:flex; align-items:center; justify-content:center; border:1px dashed var(--line); color:var(--dim); font-size:11px; }
+table.sheet { border-collapse:collapse; font:12px/1.35 Consolas,"Microsoft YaHei",monospace; }
+.sheet th { position:sticky; top:0; background:var(--bg); color:var(--dim); font-weight:400; padding:2px 8px; border:1px solid #2f343b; text-align:right; }
+.sheet td { padding:2px 8px; border:1px solid #2f343b; white-space:pre-wrap; min-width:40px; }
+.sheet tr.cm td, .sheet tr.cm th { color:var(--dim); background:#23272c; }
+.sheet td.num { text-align:right; font-variant-numeric:tabular-nums; }
+.pad { padding:12px; }
+pre.pad { font:12px/1.45 Consolas,"Microsoft YaHei",monospace; white-space:pre-wrap; }
+#boot { padding:40px; color:var(--dim); }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<header>
+  <h1>全民都爽快 <small>逆向资产预览</small></h1>
+  <a id="play" href="./boxing.html" title="可玩的拳击页面（three.js）">▶ 拳击（可玩）</a>
+  <div class="tabs" id="kinds"></div>
+  <div class="tabs" id="games"></div>
+  <input type="search" id="q" placeholder="搜索名字或路径">
+  <select id="lang" title="语言版本的存档">
+    <option value="default">默认语言</option>
+    <option value="all">全部语言</option>
+    <option value="ko">韩文 (.xb9)</option>
+    <option value="zh-TW">繁中 (.xb10)</option>
+    <option value="en">英文 (.xb12)</option>
+  </select>
+</header>
+<div id="main">
+  <aside id="list">
+    <div id="count"></div>
+    <div id="items"></div>
+    <button id="more" hidden></button>
+  </aside>
+  <section id="stage">
+    <canvas id="view" hidden></canvas>
+    <img id="pic" alt="" hidden>
+    <div id="doc" hidden></div>
+    <div id="hud"></div>
+    <div id="status"></div>
+    <div id="tools" hidden>
+      <select id="light">
+        <option value="lit">默认光照</option>
+        <option value="flat">无光照（纯贴图）</option>
+      </select>
+      <select id="bg">
+        <option value="#20242a">深灰背景</option>
+        <option value="#7c8794">中灰背景</option>
+        <option value="#ffffff">白色背景</option>
+        <option value="#101010">黑色背景</option>
+      </select>
+      <label><input type="checkbox" id="grid" checked> 地面网格</label>
+      <label><input type="checkbox" id="skel"> 显示骨骼</label>
+      <label><input type="checkbox" id="wire"> 线框</label>
+      <label><input type="checkbox" id="spin"> 自动旋转</label>
+    </div>
+    <div id="player">
+      <button id="pbtn" class="play">▶</button>
+      <span id="pname" class="path"></span>
+      <span id="ptime" class="dim"></span>
+      <label><input type="checkbox" id="ploop"> 循环</label>
+      <button id="pstop">停</button>
+    </div>
+  </section>
+  <aside id="details"></aside>
+</div>
+<div id="boot">正在读取索引…（需要通过 tools/serve.py 打开，直接双击这个文件是不行的）</div>
+
+<script>
+window.__errors = [];      // what the page throws is kept here and shown in the middle of the stage
+function reportError(e) { window.__errors.push(String((e && (e.message || e.reason)) || e)); const s = document.getElementById('status'); if (s) s.textContent = '页面出错：' + window.__errors[window.__errors.length - 1]; }
+addEventListener('error', reportError);
+addEventListener('unhandledrejection', reportError);
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const url = p => '/' + p.split('/').map(encodeURIComponent).join('/');
+const kb = n => n == null ? '?' : n >= 1048576 ? (n / 1048576).toFixed(2) + ' MB' : Math.max(n / 1024, 0.1).toFixed(1) + ' KB';
+const base = p => p.slice(p.lastIndexOf('/') + 1).replace(/#.*$/, '');          // a clip or file name without its path
+const dirOf = p => p.slice(0, Math.max(p.lastIndexOf('/'), 0));                 // the folder of a path
+const num = n => n.toLocaleString('en-US');
+
+// ---------- the index ----------
+const KINDS = [['model', '模型'], ['anim', '动画'], ['flip', '翻页书'], ['png', '贴图'], ['audio', '音频'], ['text', '文本']];
+const COUNT = { model: 'models', anim: 'animated', flip: 'flipbooks', png: 'pngs', audio: null, text: 'texts' };
+const ARCHIVE = { default: '.xb', ko: '.xb9', 'zh-TW': '.xb10', en: '.xb12' };
+const state = { kind: 'anim', game: 'boxing', lang: 'default', q: '', shown: 300, sel: null };
+let index = null, VIEW = {}, cacheKey = '', cacheList = null, tracksByDir = new Map();
+
+function decorate(kind, e) {          // what the list shows of an entry
+  if (kind === 'model') {
+    const t = (tracksByDir.get(dirOf(e.path)) || []).filter(x => x.models.includes(e.file)).length;
+    return { ...e, id: e.path, title: e.file, sub: e.folder + (e.lang === 'default' ? '' : ' · ' + e.lang), right: num(e.triangles) + ' △',
+             badge: e.clips.length ? '动' : t ? '翻' : '' };
+  }
+  if (kind === 'flip') return { ...e, id: e.tat + '#' + e.material, title: e.material, sub: e.dir, right: e.frames.length + ' 帧' };
+  if (kind === 'png') return { ...e, id: e.path, title: base(e.path), sub: dirOf(e.path).replace('assets_png/', ''), right: kb(e.bytes) };
+  if (kind === 'audio') {
+    return { ...e, id: e.name, title: e.name, sub: e.languages.join(', ') + (e.bank ? ' · ' + e.bank : ''),
+             right: e.stream ? e.seconds.toFixed(1) + ' s' : e.tracks.length + ' 音轨', badge: e.stream ? '流' : '' };
+  }
+  return e;
+}
+
+async function loadTextures() {
+  if (!VIEW.png) {
+    const rows = await (await fetch('/web/data/pngs.json')).json();
+    VIEW.png = rows.map(([path, bytes]) => ({ path, bytes, game: path.split('/')[1] })).map(e => decorate('png', e));
+    cacheKey = '';
+  }
+}
+
+async function boot() {
+  const key = parseHash();
+  index = await (await fetch('/web/data/index.json')).json();
+  for (const t of index.flipbooks) {
+    if (!tracksByDir.has(t.dir)) tracksByDir.set(t.dir, []);
+    tracksByDir.get(t.dir).push(t);
+  }
+  VIEW.model = index.models.map(e => decorate('model', e));
+  VIEW.flip = index.flipbooks.map(e => decorate('flip', e));
+  VIEW.audio = [...index.audio.streams.map(s => ({ ...s, stream: true })), ...index.audio.banks].map(e => decorate('audio', e));
+  VIEW.text = [{ id: 'dialog', dialog: true, game: 'menu', title: '对话框对照', sub: 'menu/dialog00 · dialog_message.to',
+                 right: ((index.dialog[0] || { languages: {} }).languages.ko || []).length + ' 条' },
+               ...index.texts.map(t => ({ ...t, id: t.path, title: base(t.path), sub: dirOf(t.path).replace('text_utf8/', ''), right: kb(t.bytes) }))];
+  if (KINDS.some(k => k[0] === key.kind)) state.kind = key.kind;
+  if (key.game) state.game = key.game;
+  if (state.kind === 'png') await loadTextures();
+  const hit = key.id && view(state.kind).find(e => e.id === key.id);
+  if (hit) state.game = hit.game || state.game;
+  $('#boot').remove();
+  renderTabs(); renderList();
+  const first = hit || entries()[0];
+  if (first) { select(first.id, true); state.shown = Math.max(state.shown, entries().indexOf(first) + 1); renderList(); }
+}
+
+function parseHash() {
+  const m = /^(model|anim|flip|png|audio|text)\/([^/]*)(?:\/(.*))?$/.exec(decodeURIComponent(location.hash.slice(1)));
+  return m ? { kind: m[1], game: m[2], id: m[3] } : {};
+}
+
+function setHash() {
+  if (state.sel) history.replaceState(null, '', '#' + state.kind + '/' + state.game + '/' + encodeURIComponent(state.sel.id));
+}
+
+const view = kind => VIEW[kind === 'anim' ? 'model' : kind];     // the animated models are a view of the model list
+
+function entries() {
+  const q = state.q.toLowerCase(), kind = state.kind;
+  const key = [kind, state.game, state.lang, q].join('|');
+  if (key === cacheKey) return cacheList;
+  let list = view(kind) || [];
+  if (kind === 'model' || kind === 'anim') list = list.filter(m => (kind === 'model' || m.clips.length > 0) && (state.lang === 'all' || m.lang === state.lang));
+  if (kind === 'audio' && state.lang !== 'all') list = list.filter(e => e.languages.includes(state.lang));
+  if (state.game !== 'all') list = list.filter(e => e.game === state.game);
+  if (q) list = list.filter(e => [e.path, e.title, e.sub, e.name, e.material].some(x => x && String(x).toLowerCase().includes(q)));
+  cacheKey = key;
+  return cacheList = list;
+}
+
+function renderTabs() {
+  const count = g => state.kind === 'audio' ? g.banks + g.streams : g[COUNT[state.kind]];
+  $('#kinds').innerHTML = KINDS.map(([k, label]) => `<button class="tab ${k === state.kind ? 'on' : ''}" data-kind="${k}">${label}</button>`).join('');
+  const games = [['all', null, '全部'], ...index.games.filter(g => count(g) > 0).map(g => [g.name, g, g.name])];
+  $('#games').innerHTML = games.map(([name, g, label]) => `<button class="tab ${name === state.game ? 'on' : ''}" data-game="${name}">${esc(label)}<i>${g ? num(count(g)) : ''}</i></button>`).join('');
+  $('#lang').hidden = !(state.kind === 'model' || state.kind === 'anim' || state.kind === 'audio');
+  $('#lang').value = state.lang;
+}
+
+function renderList() {
+  const list = entries(), at = list.findIndex(e => state.sel && e.id === state.sel.id);
+  const end = Math.max(Math.min(state.shown, list.length), at + 1);
+  $('#count').textContent = list.length + ' 项' + (state.game === 'all' ? '' : ' · ' + state.game);
+  $('#items').innerHTML = list.slice(0, end).map(e => `<div class="item" data-id="${esc(e.id)}">${e.badge ? `<i class="badge ${e.badge === '翻' ? 'f' : ''}">${e.badge}</i>` : ''}` +
+    `${esc(e.title)}<small>${esc(e.right || '')}</small><span class="sub">${esc(e.sub)}</span></div>`).join('');
+  $('#more').hidden = end >= list.length;
+  $('#more').textContent = '显示更多（还有 ' + (list.length - end) + ' 项）';
+  markRows($('#items'), '.item');
+}
+
+function markRows(root, selector, attr = 'data-id') {
+  root.querySelectorAll(selector).forEach(r => r.classList.toggle('on', !!state.sel && r.getAttribute(attr) === state.sel.id));
+}
+
+function select(id, keepHash) {
+  const e = view(state.kind).find(x => x.id === id);
+  if (!e) return;
+  state.sel = e;
+  markRows($('#items'), '.item');
+  const kind = state.kind;
+  if (kind === 'model' || kind === 'anim') showModel(e, kind === 'anim');
+  else if (kind === 'flip') showFlip(e);
+  else if (kind === 'png') showPng(e);
+  else if (kind === 'audio') { stopAudio(); detailsAudio(e); }
+  else if (e.dialog) showDialog();
+  else showText(e);
+  if (!keepHash) setHash();
+  if (kind !== 'audio') stopAudio();
+}
+
+// ---------- the 3D stage ----------
+let stageMode = '';
+function setStage(mode) {
+  stageMode = mode;
+  for (const [m, el] of [['canvas', $('#view')], ['img', $('#pic')], ['doc', $('#doc')]]) el.hidden = m !== mode;
+  $('#tools').hidden = mode !== 'canvas';
+  $('#hud').textContent = '';
+}
+
+const renderer = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: true, preserveDrawingBuffer: true });   // kept, so a picture of the view can be saved
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color($('#bg').value);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 400000);
+const controls = new OrbitControls(camera, $('#view'));
+controls.enableDamping = true;
+const hemi = new THREE.HemisphereLight(0xffffff, 0x66707c, 2.2), sun = new THREE.DirectionalLight(0xffffff, 2.6);
+const flat = new THREE.AmbientLight(0xffffff, Math.PI);
+camera.add(sun, sun.target);                       // the key light travels with the camera
+sun.position.set(0.6, 0.9, 0.4);
+sun.target.position.set(0, 0, -1);
+scene.add(camera, hemi, flat);
+
+new ResizeObserver(() => {
+  const w = $('#stage').clientWidth, h = $('#stage').clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / Math.max(h, 1);
+  camera.updateProjectionMatrix();
+}).observe($('#stage'));
+
+let live = {};                  // what stands on the stage: root, mixer, actions, …
+let flip = null;                // the flipbook playing: its track, time, images and how it swaps them
+let loadToken = 0;
+const gltfLoader = new GLTFLoader();
+const imageCache = new Map();
+const status = text => { $('#status').textContent = text || ''; };
+const flipPeriod = t => { const f = t.frames, last = f[f.length - 1]; return (last ? last[0] : 0) + (f.length > 1 ? last[0] - f[f.length - 2][0] : 1 / 30); };
+
+function loadImage(path) {
+  if (!imageCache.has(path)) imageCache.set(path, new Promise(done => {
+    const img = new Image();
+    img.onload = () => done(img);
+    img.onerror = () => done(null);
+    img.src = url(path);
+  }));
+  return imageCache.get(path);
+}
+
+async function loadImages(track) {
+  const names = track.variants.filter(v => !track.missing.includes(v));
+  const imgs = await Promise.all(names.map(v => loadImage('assets_png/' + track.dir + '/' + v + '.png')));
+  return Object.fromEntries(names.map((v, i) => [v, imgs[i]]).filter(p => p[1]));
+}
+
+function clearStage() {
+  stopFlip();
+  const mats = new Set();
+  for (const key of ['root', 'helper', 'grid']) {
+    const obj = live[key];
+    if (!obj) continue;
+    scene.remove(obj);
+    obj.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      [].concat(o.material || []).forEach(m => mats.add(m));
+    });
+  }
+  for (const m of mats) {
+    for (const k of Object.keys(m)) { if (m[k] && m[k].isTexture) m[k].dispose(); }
+    m.dispose();
+  }
+  live = {};
+}
+
+function fit(box) {
+  if (box.isEmpty()) return;
+  const centre = box.getCenter(new THREE.Vector3()), radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.001);
+  const vfov = camera.fov * Math.PI / 180, hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
+  const distance = radius / Math.sin(Math.min(vfov, hfov) / 2) * 1.12;
+  camera.position.copy(centre).addScaledVector(new THREE.Vector3(0.75, 0.42, 1).normalize(), distance);
+  camera.near = distance / 200;
+  camera.far = distance * 200;
+  camera.updateProjectionMatrix();
+  controls.target.copy(centre);
+  controls.update();
+}
+
+function applyLight() {
+  const on = $('#light').value === 'lit';
+  hemi.visible = sun.visible = on;
+  flat.visible = !on;
+}
+
+function applyToggles() {
+  if (live.materials) for (const m of live.materials) m.wireframe = $('#wire').checked;
+  if (live.grid) live.grid.visible = $('#grid').checked;
+  if (live.helper) live.helper.visible = $('#skel').checked;
+  controls.autoRotate = $('#spin').checked && stageMode === 'canvas';
+}
+applyLight();
+
+async function showModel(m, moving) {        // the model tab shows the rest pose, the animation tab plays the first clip
+  const token = ++loadToken;
+  setStage('canvas');
+  status('加载中…');
+  try {
+    const gltf = await gltfLoader.loadAsync(url(m.root + '/' + m.glb), ev => ev.total && status('加载中… ' + Math.round(ev.loaded / ev.total * 100) + '%'));
+    if (token !== loadToken) return;
+    clearStage();
+    const root = gltf.scene;
+    root.traverse(o => { if (o.isMesh) o.frustumCulled = false; });      // a skinned mesh may leave its bind pose box
+    scene.add(root);
+    live = { root, model: m, animations: gltf.animations, materials: new Set(), paused: false, speed: 1 };
+    root.traverse(o => [].concat(o.material || []).forEach(x => live.materials.add(x)));
+    if (gltf.animations.length) {
+      live.mixer = new THREE.AnimationMixer(root);
+      live.actions = gltf.animations.map(c => live.mixer.clipAction(c));
+      const wanted = new URLSearchParams(location.search).get('clip');    // a link from sheet.html names the clip to play
+      const at = wanted ? gltf.animations.findIndex(c => c.name === wanted) : -1;
+      if (at >= 0) history.replaceState(null, '', location.pathname + location.hash);
+      if (moving || at >= 0) playClip(Math.max(at, 0));
+    }
+    if (m.skins) { live.helper = new THREE.SkeletonHelper(root); scene.add(live.helper); }
+    const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3());
+    live.grid = new THREE.GridHelper(Math.max(size.x, size.y, size.z) * 4, 16, 0x5a6674, 0x3a424c);
+    live.grid.position.y = box.min.y;
+    scene.add(live.grid);
+    fit(box);
+    applyToggles();
+    status();
+    detailsModel(m, gltf.animations);
+  } catch (e) {
+    if (token !== loadToken) return;
+    status();
+    setStage('doc');
+    $('#doc').innerHTML = `<div class="pad warn">加载失败：${esc(e)}</div>`;
+  }
+}
+
+function playClip(i) {
+  if (!live.actions) return;
+  const prev = live.active;
+  live.active = live.actions[i];
+  if (prev && prev !== live.active) prev.fadeOut(0.15);
+  live.active.reset().fadeIn(0.15).play();
+  live.paused = false;
+  const pause = $('#pause');
+  if (pause) pause.textContent = '暂停';
+  $('#details').querySelectorAll('.clip').forEach(r => r.classList.toggle('on', +r.dataset.clip === i));
+}
+
+function tracksOf(m) {
+  return (tracksByDir.get(dirOf(m.path)) || []).filter(t => t.models.includes(m.file));
+}
+
+function detailsModel() {
+  const m = live.model, animations = live.animations, mine = tracksOf(m);
+  const layers = mat => ((mat.userData.i3d || {}).layers || []).map(l => l.texture).join(', ');
+  const alpha = mat => mat.alphaTest > 0 ? 'MASK' : mat.transparent ? 'BLEND' : 'OPAQUE';
+  $('#details').innerHTML = `
+    <div class="sec"><div class="h">文件</div><div class="path">${esc(m.path)}</div>
+      <div class="dim">${kb(m.bytes)} · ${m.root} · ${esc(m.lang)} 存档</div></div>
+    <div class="sec"><div class="h">统计</div><table class="kv">
+      <tr><td>节点</td><td>${num(m.nodes)}</td><td>网格</td><td>${num(m.meshes)}</td></tr>
+      <tr><td>顶点</td><td>${num(m.vertices)}</td><td>三角形</td><td>${num(m.triangles)}</td></tr>
+      <tr><td>材质</td><td>${num(m.materials)}</td><td>贴图</td><td>${num(m.images)}</td></tr>
+      <tr><td>骨骼</td><td>${num(m.skins)}</td><td>显示变体</td><td>${num(m.variants)}</td></tr></table></div>
+    ${animations.length ? `
+    <div class="sec"><div class="h">动画 <b>${animations.length}</b> <a class="dim" target="_blank" href="./sheet.html?m=${encodeURIComponent(m.root + '/' + m.glb)}&back=${encodeURIComponent('anim/' + m.game + '/' + m.path)}">动作一览 ↗</a></div>
+      <div class="row"><button id="pause">暂停</button><span class="dim">速度</span><input id="speed" type="range" min="0.1" max="2.5" step="0.05" value="${live.speed}" style="flex:1"></div>
+      ${animations.map((c, i) => `<div class="row clip ${live.actions[i] === live.active ? 'on' : ''}" data-clip="${i}"><span class="name">${esc(base(c.name))}</span><i class="dir">${esc(dirOf(c.name).split('/').pop())}</i><small>${c.duration.toFixed(2)} s</small></div>`).join('')}</div>` : ''}
+    <div class="sec"><div class="h">翻页书 <b>${mine.length}</b></div>${
+      mine.map((t, i) => `<div class="row flip" data-flip="${i}"><button class="play">${flip && flip.track === t ? '■' : '▶'}</button><span class="name">${esc(t.material)}</span><small>${t.frames.length} 帧 · ${t.variants.length} 图</small></div>`).join('')
+      || '<div class="dim">这个模型没有翻页书</div>'}</div>
+    <div class="sec"><div class="h">材质 <b>${live.materials.size}</b></div>${
+      [...live.materials].map(mat => `<div class="row"><span class="name" title="${esc(layers(mat))}">${esc(mat.name)}</span><small>${alpha(mat)}</small></div>`).join('')}</div>
+    ${m.warnings ? `<div class="sec warn">${esc(m.warnings)}</div>` : ''}
+    <div class="sec dim">来自存档 ${esc(m.archive)}${ARCHIVE[m.lang] || m.lang}，由 tools/i3d_tool.py、i3m_tool.py 导出成 glTF（${m.root}）。</div>`;
+  $('#details').querySelectorAll('.clip').forEach(r => r.onclick = () => playClip(+r.dataset.clip));
+  if ($('#pause')) $('#pause').onclick = () => { live.paused = !live.paused; $('#pause').textContent = live.paused ? '继续' : '暂停'; };
+  if ($('#speed')) $('#speed').oninput = () => { live.speed = +$('#speed').value; live.mixer.timeScale = live.speed; };
+  $('#details').querySelectorAll('.flip').forEach(r => r.onclick = () => toggleModelFlip(mine[+r.dataset.flip]));
+}
+
+function uses(mat, track) {           // the rule of tools/tat_tool.py: by material name or by the texture it shows
+  const layers = ((mat.userData.i3d || {}).layers || []).map(l => l.texture);
+  return layers.includes(track.material) || (track.default && layers.includes(track.default)) || mat.name.split('__').includes(track.material);
+}
+
+async function toggleModelFlip(track) {
+  const mine = live.model && tracksOf(live.model);
+  if (!mine) return;
+  const wasOn = flip && flip.track === track;
+  stopFlip();
+  if (!wasOn) {
+    const mats = [...live.materials].filter(m => m.map && uses(m, track));
+    const images = await loadImages(track);
+    if (!live.materials || ![...live.materials].some(m => mats.includes(m))) return;     // the model changed meanwhile
+    const maps = new Set(mats.map(m => m.map));
+    if (maps.size) flip = { track, images, t: 0, shown: -1, originals: new Map([...maps].map(x => [x, x.image])),
+                            show: img => { for (const x of maps) { x.image = img; x.needsUpdate = true; } } };
+  }
+  if (live.model) detailsModel();
+}
+
+async function showFlip(track) {
+  const token = ++loadToken;
+  setStage('canvas');
+  clearStage();
+  status('加载贴图…');
+  const images = await loadImages(track);
+  if (token !== loadToken) return;
+  status();
+  const first = images[track.variants[0]] || Object.values(images)[0];
+  if (!first) { setStage('doc'); $('#doc').innerHTML = '<div class="pad dim">这条翻页书的贴图都没有导出</div>'; return; }
+  const tex = new THREE.Texture(first);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  const h = first.height / first.width;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide }));
+  scene.add(mesh);
+  live = { root: mesh, materials: new Set([mesh.material]) };
+  fit(new THREE.Box3(new THREE.Vector3(-0.5, -h / 2, 0), new THREE.Vector3(0.5, h / 2, 0)));
+  applyToggles();
+  flip = { track, images, t: 0, shown: -1, paused: false, show: img => { tex.image = img; tex.needsUpdate = true; } };
+  hud(`${track.material}\n${track.frames.length} 帧 · 一轮 ${flipPeriod(track).toFixed(2)} s`);
+  detailsFlip(track);
+}
+
+function detailsFlip(track) {
+  $('#details').innerHTML = `
+    <div class="sec"><div class="h">翻页书</div><div class="path">${esc(track.tat)}</div>
+      <div class="dim">材质 ${esc(track.material)}${track.default ? '，模型里先显示 ' + esc(track.default) : ''}</div></div>
+    <div class="sec"><div class="row"><button id="fpause">暂停</button><input id="scrub" type="range" min="0" max="${flipPeriod(track)}" step="0.001" value="0" style="flex:1"><span id="scrubtime" class="dim"></span></div></div>
+    <div class="sec"><div class="h">贴图 <b>${track.variants.length}</b></div><div class="thumbs">${track.variants.map((v, i) => track.missing.includes(v)
+      ? `<div class="none" title="${esc(v)}">缺</div>` : `<img loading="lazy" src="${url('assets_png/' + track.dir + '/' + v + '.png')}" title="${i}: ${esc(v)}">`).join('')}</div></div>
+    <div class="sec"><div class="h">帧</div><table class="kv">${track.frames.map(([t, v]) => `<tr><td>${t.toFixed(3)} s</td><td>${esc(track.variants[v])}${track.missing.includes(track.variants[v]) ? '（缺图）' : ''}</td></tr>`).join('')}</table></div>
+    <div class="sec"><div class="h">用到它的模型 <b>${track.models.length}</b></div>${track.models.map(f => `<div class="row dim">${esc(f)}</div>`).join('') || '<div class="dim">没有对上材质</div>'}</div>
+    <div class="sec dim">时间：从 0 秒起显示第 0 张，到每个时间点换成那一行的贴图；原文件最后一个时间写的是 0，只是结束标记。</div>`;
+  $('#fpause').onclick = () => { flip.paused = !flip.paused; $('#fpause').textContent = flip.paused ? '继续' : '暂停'; };
+  $('#scrub').oninput = () => { flip.t = +$('#scrub').value; flip.shown = -1; };
+}
+
+function stopFlip() {
+  if (!flip) return;
+  if (flip.originals) for (const [tex, img] of flip.originals) { tex.image = img; tex.needsUpdate = true; }
+  flip = null;
+}
+
+function flipTick(dt) {
+  if (!flip || flip.paused) return;
+  const track = flip.track, period = flipPeriod(track);
+  flip.t = (flip.t + dt) % period;
+  let variant = 0;
+  for (const [time, v] of track.frames) { if (time > flip.t) break; variant = v; }
+  if (variant === flip.shown) return;
+  flip.shown = variant;
+  const img = flip.images[track.variants[variant]] || flip.images[track.variants[0]];
+  if (img) flip.show(img);
+  const scrub = $('#scrub');
+  if (scrub) { scrub.value = flip.t; $('#scrubtime').textContent = flip.t.toFixed(2) + ' s'; }
+}
+
+// ---------- pictures, audio, text ----------
+function showPng(e) {
+  setStage('img');
+  $('#pic').src = url(e.path);
+  $('#details').innerHTML = `<div class="sec"><div class="h">贴图</div><div class="path">${esc(e.path)}</div><div class="dim">${kb(e.bytes)} · <span id="dims"></span></div></div>`;
+  $('#pic').onload = () => { $('#dims').textContent = $('#pic').naturalWidth + ' × ' + $('#pic').naturalHeight; };
+}
+
+const audio = new Audio();
+let curRow = null, curLoop = null;
+const fmtTime = t => !isFinite(t) ? '--:--' : Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') + '.' + Math.floor(t * 10 % 10);
+
+function soundRow(item, file, looping, loop) {
+  const loopAttrs = loop ? ` data-loopstart="${(loop[0] / item.rate).toFixed(4)}" data-loopend="${(loop[1] / item.rate).toFixed(4)}"` : '';
+  return `<div class="row sound" data-src="${file ? url(file) : ''}" data-loop="${looping ? 1 : 0}"${loopAttrs}>` +
+         `<button class="play" ${file ? '' : 'disabled'}>▶</button><span class="name">${esc(item.name || '')}</span>` +
+         `<small>${item.seconds.toFixed(2)} s${looping || loop ? ' · 循环' : ''}${file ? '' : ' · 无声'}</small></div>`;
+}
+
+function detailsAudio(e) {
+  setStage('doc');
+  $('#doc').innerHTML = `<div class="pad dim">${e.stream ? '这是一段 ATRAC3 流' : '这是一个音色库'}，用右边的按钮播放。</div>`;
+  $('#details').innerHTML = `
+    <div class="sec"><div class="h">${e.stream ? '流' : '音色库'}</div><div class="path">${esc(e.name)}</div>
+      <div class="dim">${esc(e.languages.join(', '))}${e.rate ? ` · ${e.rate} Hz · ${e.channels} 声道` : ''}</div></div>
+    ${e.stream ? `<div class="sec">${soundRow(e, e.file, false)}</div>` : `
+    <div class="sec"><div class="h">音轨 <b>${e.tracks.length}</b></div>${e.tracks.map(t => soundRow(t, t.file, t.looping)).join('')}</div>
+    <details class="sec"><summary>波形 <b>${e.waves.length}</b></summary>${e.waves.map(w => soundRow(w, w.file, false, w.loop)).join('')}</details>`}
+    <details class="sec"><summary>说明</summary><div class="dim" style="white-space:pre-wrap">${esc(index.audio.note)}</div></details>`;
+  $('#details').querySelectorAll('.sound').forEach(r => r.onclick = () => toggleSound(r));
+  $('#player').classList.add('show');
+  $('#pname').textContent = curRow ? $('#pname').textContent : '';
+  $('#pbtn').textContent = audio.paused ? '▶' : '❚❚';
+}
+
+function toggleSound(row) {
+  if (!row.dataset.src) return;
+  if (curRow === row) { audio.paused ? audio.play() : audio.pause(); return; }
+  stopAudio();
+  curRow = row;
+  audio.src = row.dataset.src;
+  audio.loop = row.dataset.loop === '1';
+  curLoop = row.dataset.loopstart ? [+row.dataset.loopstart, +row.dataset.loopend] : null;
+  $('#ploop').checked = audio.loop;
+  $('#pname').textContent = row.querySelector('.name').textContent + '  ·  ' + decodeURI(row.dataset.src).replace('/audio/', '');
+  $('#player').classList.add('show');
+  audio.play();
+}
+
+function stopAudio() {
+  audio.pause();
+  audio.removeAttribute('src');
+  if (curRow) curRow.classList.remove('on');
+  curRow = null;
+  $('#player').classList.remove('show');
+  $('#pbtn').textContent = '▶';
+}
+
+audio.addEventListener('play', () => { $('#pbtn').textContent = '❚❚'; curRow && curRow.classList.add('on'); });
+audio.addEventListener('pause', () => { $('#pbtn').textContent = '▶'; curRow && curRow.classList.remove('on'); });
+audio.addEventListener('ended', () => { if (curLoop) { audio.currentTime = curLoop[0]; audio.play(); } else stopAudio(); });
+audio.addEventListener('timeupdate', () => {
+  if (curLoop && audio.currentTime > curLoop[1]) audio.currentTime = curLoop[0];
+  $('#ptime').textContent = fmtTime(audio.currentTime) + ' / ' + fmtTime(audio.duration);
+});
+$('#pbtn').onclick = () => curRow && toggleSound(curRow);
+$('#pstop').onclick = stopAudio;
+$('#ploop').onchange = () => { audio.loop = $('#ploop').checked; };
+
+async function showText(e) {
+  setStage('doc');
+  $('#doc').innerHTML = '<div class="pad dim">加载中…</div>';
+  const text = await (await fetch(url(e.path))).text();
+  if (/\.tsv$/i.test(e.path)) $('#doc').innerHTML = sheet(text, '\t');
+  else if (/\.csv$/i.test(e.path)) $('#doc').innerHTML = sheet(text, ',');
+  else $('#doc').innerHTML = `<pre class="pad">${esc(text)}</pre>`;
+  $('#details').innerHTML = `<div class="sec"><div class="h">文本</div><div class="path">${esc(e.path)}</div><div class="dim">${kb(e.bytes)} · 原来的 Shift-JIS 已转成 UTF-8</div></div>`;
+}
+
+function sheet(text, sep) {
+  const rows = parseDelimited(text, sep), width = Math.max(...rows.map(r => r.length));
+  return '<table class="sheet">' + rows.map((r, i) => `<tr class="${String(r[0]).trim().startsWith('//') ? 'cm' : ''}"><th>${i + 1}</th>` +
+    Array.from({ length: width }, (_, c) => `<td class="${/^-?\d+(\.\d+)?$/.test(r[c]) ? 'num' : ''}">${esc(r[c] ?? '')}</td>`).join('') + '</tr>').join('') + '</table>';
+}
+
+function parseDelimited(text, sep) {
+  const out = [];
+  let row = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') quoted = false; else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === sep) { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell.replace(/\r$/, '')); out.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); out.push(row); }
+  return out;
+}
+
+function showDialog() {
+  setStage('doc');
+  const order = ['ko', 'zh-TW', 'en'], rank = l => order.includes(l) ? order.indexOf(l) : 9;
+  $('#doc').innerHTML = index.dialog.map(f => {
+    const langs = Object.keys(f.languages).sort((a, b) => rank(a) - rank(b));
+    const n = Math.max(...langs.map(l => f.languages[l].length));
+    return `<div class="pad"><table class="sheet">${Array.from({ length: n }, (_, i) => `<tr><th>${i}</th>` +
+      langs.map(l => `<td>${esc(f.languages[l][i] ?? '')}</td>`).join('') + '</tr>').join('')}</table></div>`;
+  }).join('');
+  $('#details').innerHTML = `<div class="sec"><div class="h">对话框</div><div class="path">${esc(index.dialog.map(f => f.name).join('\n'))}</div>
+    <div class="dim">Y9 开头的是“是 / 否”对话框；几种语言按行号对照。</div></div>`;
+}
+
+// ---------- frame loop and inputs ----------
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  if (stageMode !== 'canvas') return;
+  const dt = clock.getDelta();
+  controls.update();
+  if (live.mixer && !live.paused) live.mixer.update(dt);
+  flipTick(dt);
+  renderer.render(scene, camera);
+});
+
+function hud(text) { $('#hud').textContent = text; }
+
+setInterval(() => {                // the corner text: what stands there and what plays
+  if (stageMode !== 'canvas' || !live.model) return;
+  const m = live.model, lines = [base(m.path), `${num(m.vertices)} 顶点 · ${num(m.triangles)} 三角形 · ${m.materials} 材质`];
+  if (live.active) {
+    const c = live.active.getClip();
+    lines.push(`${base(c.name)}  ${live.active.time.toFixed(2)} / ${c.duration.toFixed(2)} s${live.paused ? '（暂停）' : ''}`);
+  }
+  if (flip) lines.push(`翻页书 ${flip.track.material}  ${flip.t.toFixed(2)} s`);
+  hud(lines.join('\n'));
+}, 100);
+
+function refit() {                 // the list of another kind or game: the selection goes with it
+  cacheKey = '';
+  renderTabs(); renderList();
+  const here = cacheList.some(x => state.sel && x.id === state.sel.id);
+  if (!here && cacheList[0]) select(cacheList[0].id);
+  else if (!here) { state.sel = null; clearStage(); setStage('doc'); $('#doc').innerHTML = '<div class="pad dim">这一类没有条目</div>'; $('#details').innerHTML = ''; }
+}
+
+$('#kinds').onclick = async e => {
+  const kind = e.target.dataset.kind;
+  if (!kind || kind === state.kind) return;
+  state.kind = kind;
+  state.shown = 300;
+  stopAudio();
+  clearStage();
+  if (kind === 'png') await loadTextures();
+  refit();
+};
+
+$('#games').onclick = e => {
+  const game = e.target.dataset.game;
+  if (!game || game === state.game) return;
+  state.game = game;
+  state.shown = 300;
+  refit();
+};
+
+$('#lang').onchange = () => { state.lang = $('#lang').value; state.shown = 300; refit(); };
+$('#q').oninput = () => { state.q = $('#q').value.trim(); state.shown = 300; refit(); };
+$('#more').onclick = () => { state.shown += 300; renderList(); };
+$('#items').onscroll = () => {         // the rest of a long list loads when it is scrolled to its end
+  const box = $('#items');
+  if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2 && $('#more').hidden === false) { state.shown += 300; renderList(); }
+};
+$('#items').onclick = e => { const r = e.target.closest('.item'); if (r) select(r.dataset.id); };
+
+$('#light').onchange = applyLight;
+$('#bg').onchange = () => { scene.background = new THREE.Color($('#bg').value); };
+for (const id of ['grid', 'skel', 'wire', 'spin']) $('#' + id).onchange = applyToggles;
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+  const list = entries(), at = list.findIndex(x => state.sel && x.id === state.sel.id);
+  const next = list[Math.min(Math.max(at, 0) + (e.key === 'ArrowDown' ? 1 : -1), list.length - 1)];
+  if (next) {
+    state.shown = Math.max(state.shown, list.indexOf(next) + 1);
+    select(next.id); renderList();
+    $('#items').querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+  }
+  e.preventDefault();
+});
+
+boot();
+</script>
+</body>
+</html>

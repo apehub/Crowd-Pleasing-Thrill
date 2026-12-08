@@ -1,0 +1,47 @@
+# In the repository: the code only — tools/, the pages of web/, the vendored three.js and
+# start_preview.cmd. Everything that comes out of the game's disc stays out: it is the
+# publisher's material, it is far too big for a git repository, and tools/ rebuilds all of it
+# from the disc.
+
+# the disc image
+*.iso
+*.cso
+*.pbp
+
+# what was extracted or decrypted from it
+/extracted/
+/decrypted/
+/assets_raw/
+/xbdata_raw/
+/iso_audio/
+
+# what the tools make of that: models, textures, effects, audio and texts
+/assets_png/
+/gltf_out/
+/gltf_anim_v2/
+/gltf_preview/
+/flipbooks/
+/audio/
+/text_utf8/
+
+# what the tools make for the pages: tools/web_index.py and tools/boxing_data.py
+/web/data/
+
+# third-party tools kept beside the workspace instead of being installed (REA, Rizin, portable
+# Node, ffmpeg, reference sources)
+/.tools/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# editor and system leftovers
+*.log
+*.tmp
+*.bak
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+.vs/
+.idea/

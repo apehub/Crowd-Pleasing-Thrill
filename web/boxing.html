@@ -1,0 +1,1316 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拳击 · 全民都爽快</title>
+<style>
+:root { --bg:#1d2024; --panel:rgba(29,32,36,.9); --line:#353b44; --text:#e6e9ee; --dim:#98a3b3; --accent:#ffb347; --red:#ff5a4e; --blue:#4ea3ff; --green:#5ad17a; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text); font:13px/1.45 system-ui,"Microsoft YaHei","PingFang SC",sans-serif; user-select:none; }
+#view { position:fixed; inset:0; width:100%; height:100%; display:block; }
+#bar { position:fixed; top:0; left:0; right:0; display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:6px 12px; background:var(--panel); border-bottom:1px solid var(--line); z-index:6; }
+#bar h1 { font-size:15px; margin:0 6px 0 0; white-space:nowrap; }
+#bar a { color:var(--dim); font-size:12px; font-weight:400; text-decoration:none; margin-left:8px; }
+#bar a:hover { color:var(--text); }
+#bar label { color:var(--dim); }
+select, button, input { font:inherit; color:var(--text); background:#15171a; border:1px solid var(--line); border-radius:4px; padding:3px 8px; cursor:pointer; }
+#lv { width:58px; cursor:text; }
+button:hover { border-color:var(--accent); }
+button.primary { background:var(--accent); color:#1d2024; border-color:var(--accent); font-weight:600; }
+#hud { position:fixed; top:46px; left:0; right:0; display:flex; justify-content:space-between; padding:8px 14px; pointer-events:none; z-index:4; }
+.side { width:min(420px, 38vw); }
+.side.right { text-align:right; }
+.name { font-size:15px; font-weight:600; text-shadow:0 1px 2px #000; }
+.name small { color:#dfe5ee; font-weight:400; margin:0 8px; text-shadow:0 1px 2px #000; }
+.bar { position:relative; height:12px; margin:3px 0; background:rgba(0,0,0,.6); border:1px solid var(--line); border-radius:3px; overflow:hidden; }
+.bar i { position:absolute; top:0; bottom:0; left:0; width:100%; transform-origin:left; }
+.bar .red { background:var(--red); }
+.bar .now { background:var(--green); }
+.bar span { position:absolute; left:6px; top:-1px; font-size:10px; color:#fff; text-shadow:0 1px 1px #000; z-index:1; }
+.side.right .bar i { left:auto; right:0; transform-origin:right; }
+.side.right .bar span { left:auto; right:6px; }
+.bar.volt { height:7px; }
+.bar.volt .now { background:var(--blue); }
+.bar.volt.max .now { background:var(--accent); box-shadow:0 0 10px var(--accent); }
+.tag { display:inline-block; margin-left:6px; padding:0 6px; font-size:11px; border:1px solid var(--line); border-radius:10px; background:var(--panel); color:var(--accent); text-shadow:none; }
+#centre { position:fixed; left:50%; top:44%; transform:translate(-50%,-50%); text-align:center; pointer-events:none; z-index:5; }
+#banner { display:none; width:min(440px, 56vw); height:auto; filter:drop-shadow(0 0 14px rgba(0,0,0,.9)); }
+#banner.on { display:block; animation:pop .18s ease-out; }
+@keyframes pop { from { transform:scale(1.7); opacity:0; } to { transform:scale(1); opacity:1; } }
+#toast { min-height:24px; margin-top:6px; font-size:18px; font-weight:700; color:var(--accent); text-shadow:0 1px 3px #000, 0 0 12px rgba(0,0,0,.8); }
+#help { position:fixed; left:0; right:0; bottom:0; padding:6px 12px; background:var(--panel); border-top:1px solid var(--line); color:var(--dim); font-size:12px; z-index:4; }
+#help b { color:var(--text); font-weight:600; }
+#debug { display:none; position:fixed; left:14px; bottom:60px; z-index:5; padding:6px 8px; background:rgba(0,0,0,.7); color:#9fe0a0; font:12px/1.35 Consolas,monospace; white-space:pre; }
+#notes { display:none; position:fixed; top:46px; right:0; bottom:29px; width:min(540px, 92vw); padding:12px 16px; overflow:auto; background:var(--panel); border-left:1px solid var(--line); z-index:8; user-select:text; }
+#notes.on { display:block; }
+#notes h2 { font-size:15px; margin:4px 0 8px; }
+#notes h3 { font-size:13px; margin:12px 0 4px; color:var(--accent); }
+#notes li { margin:3px 0; }
+#notes p { margin:6px 0; }
+#boot { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:var(--bg); z-index:9; }
+#boot h2 { margin:0 0 8px; font-size:22px; }
+#boot p { color:var(--dim); margin:4px 0; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="bar">
+  <h1>拳击 <a href="./index.html">← 资产预览</a></h1>
+  <label>我方 <select id="me"></select></label>
+  <label id="foeBox">对手 <select id="foe"></select> Lv <input id="lv" type="number" min="1" max="999" value="1"> <select id="type"></select></label>
+  <select id="mode" title="闯关：打赢升 1 级，剩下的体力带到下一场；练习：自己挑对手、等级和类型"></select>
+  <button id="start" class="primary">开始（Enter）</button>
+  <button id="pause">暂停（P）</button>
+  <button id="cam">镜头：比赛（C）</button>
+  <button id="sound">声音：开（M）</button>
+  <select id="pace" title="原版数值一局要长得多；演示节奏把每次伤害放大三倍">
+    <option value="1">节奏：原版数值</option><option value="3">节奏：演示（伤害×3）</option>
+  </select>
+  <select id="ctype" title="原版的操作类型（三种怎么分辨是从代码里读的；原版在哪儿选还没读到）">
+    <option value="0">构え：按住 W 上段 / S 下段</option><option value="1">构え：按住 S 下段，松开回上段</option><option value="2">构え：按 S 切换上下段</option>
+  </select>
+  <button id="note">数据说明</button>
+</div>
+<div id="hud"><div class="side" id="left"></div><div class="side right" id="right"></div></div>
+<div id="centre"><canvas id="banner"></canvas><div id="toast"></div></div>
+<div id="help">
+  <b>W/↑ · S/↓</b> 构え（上段护头打头、下段护身打身；出拳中途也能换，松手保持）　<b>J/Z</b> 出拳＝当前高度的直拳（不用按住方向键：先按 S、再按 J 就是打身；忙时按下记 10 帧）
+  　<b>对方的直拳打在你同高度的防御上之后，马上按 J</b>（之后 3 帧内）＝カウンター：伤害 150、对方的拳被打断、自己不会被击中；在他的直拳前半段出拳则会露出破绽，挨打 ×8
+  　<b>K/X</b> 按住蓄力、松开出溜め拳（挥出的一瞬也能被カウンター）　<b>A / D</b> 闪避（スウェイ）：前 8 帧躲开对方的拳；闪避第 8 帧按 <b>J</b> 且刚躲开一拳＝カウンター（百烈）；没拳可躲会踉跄（挨打 ×3）　<b>←/→</b> 后退/前进　<b>P</b> 暂停　<b>C</b> 镜头　<b>M</b> 声音　<b>`</b> 调试
+</div>
+<pre id="debug"></pre>
+<aside id="notes">
+  <h2>数据说明</h2>
+  <p>模型、骨骼、动作、贴图、音效都来自游戏本体（tools/ 下的脚本导出）；数值取自 <code>setting.txt</code> 和参数 CSV。下面第二组是从 boxing.ovl 的反编译代码里照着写的，第三组是我补的推测。</p>
+  <h3>有文件依据</h3>
+  <ul>
+    <li>动作：PC00 的身体模型里带 182 段动作，15 名拳手骨骼同名，全部按骨骼名套用。出拳的命中帧是按“拳峰相对骨盆最靠前的一帧”量出来的。</li>
+    <li>拳种：上段 m01a=ジャブ、m02a=ストレート、r01a=フック、l01a=左フック、m03a=コークスクリュー；下段同序，m03a=アッパー。依据是动作在动作表里的顺序与 setting.txt 的 Punch 段一致，后来在代码里也得到了印证（见下一组“出哪一种拳”）。</li>
+    <li>a 版是命中动作，b 版是被闪避躲开后的收势动作（代码里的状态 25–36，见下一组；前 12–15 帧完全相同，之后拳垂下、硬直 20–30 帧），所以页面在同一帧从 a 版切到 b 版。</li>
+    <li>构え＝防御：上段待机动作（loop_face）双拳在脸前，下段（loop_body）双拳在腰前；下段挨上段拳的反应动作（dmg_face_*）都从下段姿势起手，上段挨下段拳（dmg_body_u*）都从上段姿势起手。所以“对方构え和你的出拳高度一样就被挡住”。</li>
+    <li>贴图：脸有 a/b/c/d 四套，越靠后伤得越重（d 有淤青和创可贴）；每套脸的贴图编号是 0 平静、1 闭眼、2 苦脸、6 怒吼、8 咧嘴笑、9 惊讶。身体的 .tat 翻页书是 8 帧的受击火花（带 × 印），手套的 .tat 是一帧高光。</li>
+    <li>数值：伤害、电压增量、蓄力上限、出拳概率表、AI 参数全部读自 setting.txt / setting_player.csv / setting_punchrate.csv；出拳只播命中前 5–8 帧到命中后 5 帧（setting_player.csv 的“フレ前/フレ後”列；这两列管什么是我按列名理解的，直拳不随它们变，见“我补的规则”）。</li>
+  </ul>
+  <h3>从 boxing.ovl 的代码里确认的（Rizin + Ghidra 反编译）</h3>
+  <ul>
+    <li>参数加载：fcn.0898ec00 先读 setting.txt 的 DEBUG 段（5 个调试开关读完立刻被强制清零），再读 setting_player / zakopara / bosspara / survival / punchrate / grade 六张表，然后按 Punch、ChangePower、PunchDecRush、RushRate、Damage、Voltage、Stamina、Technique、Graphics 的顺序读 setting.txt，全部存进同一个结构体（Punch 段在 +0x9260，Voltage 段在 +0x9384，Graphics 段在 +0x94f8）。setting_player.csv 的第 13–15 行（PC12–14）被整个跳过：那里写的攻撃倍率 1 / 1.2 / 1.5 原版读不到，杂兵的数值全部来自 setting_zakopara.csv。</li>
+    <li>伤害：每种拳一段几乎相同的代码（0x0897d7b0 起，共 10 段），基础伤害 = Punch 段的威力 × 挨打方的状态倍率（fcn.089a8de8）。状态倍率就是 Technique 段的百分比 ÷ 100，按挨打方的状态连乘：闪避成功带炎 ×1.0、闪避失败的踉跄（状态 84/85）×3、蓄力中 ×2、蓄力拳挥出中 ×2、蓄力拳打空的硬直（状态 30/36）×4、反击状态标记 ×8、防御被打破（状态 77/81）×3、ガッツ切れ（状态 3）×2、眩晕（状态 69）×2。之后按打中的高度交给两个孪生函数扣耐久：打头是 fcn.089a1820（头耐久 +0x114、赤ゲージ +0x128），打身是 fcn.089a1c08（体耐久 +0x118、赤ゲージ +0x12c）。耐久不在 0 处截断；一次伤害有上限（0x089b97c0 / 0x089b97c8）：1000，攻击方带着 +0x99 且 +0x9c（正中心的カウンター）时是 1500。攻击方带着 +0x99 时，命中处理里用 Punch[16] 的 150 代替拳种自己的威力。挨打后的反应动作以 1.5 倍速播放（fcn.089a2060 的速度参数；攻击方的 +0x1e8 低于 0 时是 0.5 倍，这个数是什么没读到）。百烈（状态 23 / 24，fcn.08981698 / fcn.08981d80）是另一套：第 0–5 下（计数 +0x1bc，上限 6 ×（对方的 +0x1b0 + 1））用 Punch[17] 的 10 打头耐久，第 6 下用 Punch[18] 的 20 打体耐久，都 × 攻撃倍率；挨打方的构え高度（+0x17c）和出招方相同时减半；一下最多是表里数值的 10 倍。它调用了 fcn.089a8de8 但没有用返回值，所以没有上面那些状态倍率。挨打方第一下放反应动作 54，最后一下放 55（状态 23）/ 53（状态 24），已经击倒就不放。</li>
+    <li>结算（fcn.0898d854；fcn.0898bf30 是闯关对象的构造函数）：Graphics 段的 200 是“エクセレント”的界线。开打时的体力 − 200 ≤ 现在的体力＋赤ゲージ 就是エクセレント（升 2 级），一点没掉是パーフェクト（升 3 级），其余升 1 级；和 setting.txt 注释里的“この値以内”一致。300（good）在代码里没有任何读取。等级到 999 为止。</li>
+    <li>打赢后回复（fcn.0898bff8 → fcn.0898e580）：一份是 500 − 5×等级（不低于 0），パーフェクト再 +200。普通的一场在进入下一场前给这一份，30 帧回完；打赢 Boss 的那一场在结果横幅出现时给两份；这一场刚好跨过 10 的倍数或到了解锁等级的话再给一份（这两种情况都是 15 帧回完）。头体各一半，下一场带着剩下的体力（fcn.0898dc88 把它夹在自己的上限以内）。输了的话结算函数直接返回，什么都不加。</li>
+    <li>击倒判负（fcn.089a6ed8 / fcn.0898bff8）：头体两条耐久的平均 ≤ 0 才算被击倒——单是哪一条归零不算，扣到负数的部分也计入平均。闯关里被击倒的这一下就结束这一场：结果状态机（1 → 2/3 → 4 → 5 胜利 / 8 失败 / 10 重来）里没有读秒，也没有任何一条路回到继续比赛；状态 4 结束时再测一次，对手被击倒算我方胜，否则判负。</li>
+    <li>攻撃倍率：每场开始时 fcn.0898dc88 把 CPU 的攻击倍率设成 Damage 段的 100 × 攻撃倍率 ÷ 100，出拳时和 Punch 段的威力相乘。蓄力拳的威力公式还没读到。</li>
+    <li>对面的数值怎么来（fcn.089920c0 / fcn.08992940）：杂兵按等级在 setting_zakopara.csv 的一列里取行，两行之间按比例插值（整数列直接取整），头/体耐久夹在 1～1400、电压上限夹在 1～5000。Boss 是 setting_player.csv 的行，加上 setting_bosspara.csv 里对应类型那一行 ×（等级÷10），等级先夹到 1～100。</li>
+    <li>闯关（fcn.0898dc88）：打赢升 1 级（パーフェクト 3、エクセレント 2），下一场的对手按新等级生成。每场生成对手时，上一场记下的 Boss 这一场一定出场；否则掷一次（rand%100 &lt; 20 ＋ 0.1×等级，或者被强制）这一场就是 Boss——并且再给下一场记一个，所以掷中的 Boss 后面还跟着一场。打赢时如果刚好跨过 10 的倍数或到了解锁等级，记下的那场改成强制 Boss，再往后还记一场。30 级以内出弱ザコ、60 级以内中ザコ、再往上强ザコ，类型随机。Boss 的等级取 setting_survival.csv 三档里达标的那一档，同档的 PC 里没打过的权重 100、打过的 25。</li>
+    <li>闯关输了（fcn.0898bff8）：先存记录，然后可以重来或退出；重来时等级回到所选难度的起点（0 / 30 / 60 之一，难度编号怎么对应没核对，页面里按从 1 级开始），连胜计数清零。</li>
+    <li>CPU 的决定（fcn.0896c560 / fcn.0896d348）：只在空闲状态（0–6）里做。时机：冷却（120 帧）没完时，只有待机动作循环里的一帧能做决定，位置按类型在该动作的哪一段里抽（ノーマル 50–75%、パワー 75–100%、スピード 0–25%、スタミナ 25–50%）；冷却结束后每一帧都能决定。攻击：rand%360 &lt; 攻撃頻度×30 ＋（对方的虚晃次数＋对方的空闲段数）×学习係数×2，对方正在出拳时掷中了也不出手（已经瞄准过或冷却结束的除外）；连击长度 = 連打頻度−1＋rand%3，每拳之后冷却 120 帧；蓄力拳 rand%100 &lt; 溜めパンチ発動率（对方眩晕时是这个值的十分之一），连击中 rand%100 &lt; 連打中の１撃毎溜めパンチ発動率；假动作 rand%100 &lt; フェイントかける率 ＋ 对方的计数×学习係数；对方出招时闪避 rand%100 &lt; 相手のパンチに反応してスウェイする率 ＋（对方的连击段数÷2 − 对方的虚晃次数）×学习係数÷3；从闪避接百烈 rand%100 &lt; スウェイ時の百烈率 ＋ 对方的出拳计数×学习係数×2；闲下来时 rand%90 ≤ スウェイ頻度 就闪避一下。</li>
+    <li>CPU 怎么对准空档（冷却没完、对方空闲时）：rand%90 ≤ ガード方向を合わせる頻度×5 就跟着对方换构え，否则 20% 随机换一边打一记ジャブ；rand%90 ≤ ガードの逆を狙う頻度×5 ＋（对方的虚晃次数＋对方的空闲段数）×学习係数×3 就换到对方没防的那一侧，下一拳从那边出。</li>
+    <li>自动换防（fcn.089a2060）：对方一起手就掷一次 rand%100 &lt; 攻撃のガード確率 ＋（自己结束的连击段数÷3）×对方的学习係数，中了就在下一帧换成能挡这一拳的构え。普通拳（状态 15–22）和必杀拳（状态 7–14）的防御方向相反，所以防错边时会被这一下纠正。</li>
+    <li>学习记录（fcn.089a2680）：每 150 帧记一页，共六页。已确认含义的有：第 0 槽 = 虚晃次数，第 3 槽 = 结束的连击段数，第 4 槽 = 空闲段数（每 60 帧记一次）。第 2 槽（出拳次数）是我按代码位置推的，第 1、5 槽没读到，页面里按 0 算。</li>
+    <li>玩家的按键（输入函数 fcn.0896db08，读手柄缓冲区 0x08932f40 的位）：○ = 出拳，打在当前构え的高度（代码里出拳动作分 7–14 和 15–22 两组，各归一种构え；按动作表的顺序，跟 loop_face 同类的那组是打头的 atc_face_*）；△按住 = 蓄力拳，松开才挥出；↑ / ↓ = 换构え；← = 闪避，动作按构え高度选。换构え几乎在任何动作里都行（只有蓄力中、防御被打破、状态 54–56 除外），而且函数里先处理构え键再处理出拳键，所以“按住↑再按○”当帧就是上段拳。忙的时候按下的○ / △记 10 帧（0x14c、0x150），一空闲立刻补出来；防御动作（状态 74–81）的时间在 3.0 以内时还能出拳、蓄力或闪避，过了就要等它结束。按下○时（闪避的カウンター和△除外）先做一次判定 fcn.089a7420：对方正在出同一高度的直拳（状态 8 / 10 或 16 / 18；蓄力拳 14 / 22 且蓄力量 +0x1fc &gt; 0 也算；对方的连击计数要在 2 以下），并且对方的动作时间落在窗口里 → 我的这一拳是カウンター（动作开始时 fcn.089a2060 记 +0x99）：打出期间不做任何被打判定（fcn.0897c350 直接返回），每帧给对方记 +0x1ad（对方的拳就此改成 37 / 38，即 m02c）并清掉对方的炎（fcn.089a9398）；命中时用 Punch 段的「カウンター」150 代替拳种自己的威力，挨打方的反应动作是 45 / 52（dmg_face_m05 / dmg_body_m05）。窗口：玩家的直拳（15 个时间单位长）中心在对方动作时间 11，CPU 的（长 20）在 16，也就是都离结束 4 个时间单位；宽度随出拳一方的「構えキーウェイト」变（为 0 时是中心前 1 到后 1 的三个时间单位），正中心那一下另记 +0x9c：单发上限从 1000 提到 1500，并调用慢动作（fcn.0898b170）。同一次判定里没进窗口、但落在它前后各 5 个时间单位之内 → 记成「カウンター状態」（+0x9a）：这个动作期间挨任何一下都是 8 倍（Technique 段 800%）。蓄力拳的窗口是对方动作时间 19–24，19–25 露出破绽。此外还有闪避的カウンター：闪避（状态 82–85）里，自己的动作时间正好是 8.0（带着标记 0x224 时是 8.0–11.0），并且对方的拳正被这次闪避躲开（标记 0x1ae）或对方处在打空后的收势动作里（状态 25–36），这时按○就出カウンター（状态 23 / 24，按构え分上下段，不做上面那个判定）。构え有三种操作类型（设置单例的 +0x08，构造函数里默认是 0）：0 = 按住↑上段、按住↓下段，松手保持；1 = 按住↓下段、松开回上段；2 = 按↓切换。每个键还要过一道“按键权重”（setting_player.csv 的 パンチキーウェイト / 構えキーウェイト / スウェイキーウェイト；PC00、PC02 是 0 / 0 / 0，PC01、PC03 起是 0 / 1 / 1）：键要按住“权重 + 1”帧之后才被读到。</li>
+    <li>出哪一种拳（fcn.0896eec8）：出拳一方的连击计数（控制器的虚表 +0x18；玩家的 +0x1d0 每次出拳前被置成 1）不到 2 时固定是直拳——手柄是状态 8 / 16，CPU 是 10 / 18；电压 MAX 且换过构え（+0x208，0x204 &gt; 0）时是特殊拳 13 / 21；从 2 起查 setting_punchrate.csv：列取“連続ヒット数”不超过自己连续命中数（+0x19c）的最后一列，五个权重依次从一个随机数里扣，扣到负数就是那一种：第 1 行 → 9 / 7、第 2 行 → 11、第 3 行 → 13、第 4 行 → 12、第 5 行 → 10 / 8（CPU / 玩家），都没扣到还是直拳。动作编号对应哪段动作是代码定的：7 / 9 = m01a、8 / 10 = m02a、11 = r01a、12 = l01a、13 = m03a、14 = m04（下段 15–22 同序）——依据是闪避把出拳换成打空动作的对应表（7 / 9 → 25 即 m01b、8 / 10 → 26、11 → 27、12 → 28、13 → 29、14 → 30）和每段命中代码读的 Punch 下标（7 / 9 读 [0]、8 / 10 读 [1]、11 读 [2]、12 读 [3]、13 / 14 读 [4]、[5] 等；下段 15 / 17 读 [8]、16 / 18 读 [9]、19 读 [10]、20 读 [11]、21 / 22 读 [12]、[13] 等），和 setting.txt 的注释一致；概率表的行名却和动作名对不上（第 2 行叫ストレート、通向 11 即フック），以代码为准。所以玩家和 CPU 的普通 ○ 都是 m02a 这一种直拳，连击的第二拳起才查表。</li>
+    <li>闪避（スウェイ，状态 82 / 83；fcn.0897c350 是挨打一方每帧的判定，fcn.089a26b8 是每一方每帧的动作更新）：这次闪避还剩 8 个时间单位以上时，不做任何命中判定（打不中），对方的拳正在挥出就被换成打空的收势动作（标记 0x1ae：状态 7 / 9 → 25、8 / 10 → 26、11 → 27、12 → 28、13 → 29、14 → 30、15 / 17 → 31、16 / 18 → 32、19 → 33、20 → 34、21 → 35、22 → 36；换成 30 / 36 时给闪避的一方记标记 0x224）。到了最后 8 个时间单位，如果对方不在收势动作里（状态 25–36），这次闪避就变成 sway02（状态 84 / 85，上面伤害倍率里“闪避失败的踉跄”，挨打 ×3）；躲开了拳就平安回到待机，并且 0x1e8（我按位置当作スタミナ）加上 setting 结构体 +0x937c 的值，不超过 fcn.089a7fc0 的结果 × 1.2（页面里没做这一项）。命中判定按对方正在做的动作分发（fcn.0897c350 末尾的 switch，查 boxer 结构 +0x2e4 的函数表 0x089113cc：7 / 9 → fcn.0897d6d0、8 / 10 → fcn.0897dc78、11 → fcn.0897e2e0、12 → fcn.0897e950、13 / 14 → fcn.0897efc8、15 / 17 → fcn.0897f748、16 / 18 → fcn.0897fd00、19 → fcn.08980328、20 → fcn.08980908、21 / 22 → fcn.08980ee8，这十段就是上面伤害那十条代码所在的函数；23 / 24 → fcn.08981698 / fcn.08981d80，即百烈）。代码里只有状态编号；编号对应哪段 atc 动作（23 / 24 = atc_*_s03a，13 / 21 = atc_*_m03a，14 / 22 = atc_*_m04）是我按动作表的顺序推的，不过 23 / 24 的判定是“六下连打加一下收尾”的百烈结构，和这个推测对得上。</li>
+  </ul>
+  <h3>我补的规则（原版代码里还没读到的部分，属于合理推测）</h3>
+  <ul>
+    <li>CPU 还没读到的细节：冷却在两种待机姿势下都会走、对方出拳时也都会被压后 30–60 帧（代码里这两条只在其中一种待机姿势下成立）；脚步的进退；电压 MAX 时有一半概率直接出特殊拳；连击计数怎么涨没读到（只知道 CPU 的计数在自己打中时被清零），页面里把“连击里第一拳之后的拳”当作计数 ≥ 2 去查概率表，并按代码的对应关系取拳种；对方眩晕时的出手要不要等冷却（fcn.0896b8e0 的条件没细读）。</li>
+    <li>学习记录里的第 1、5 槽按 0 算。自动换防（fcn.089a2060）只对 CPU 生效：原版两边是同一种 boxer 结构，它会不会也改玩家的构え没读到；页面里玩家的构え只跟自己的按键。</li>
+    <li>伤害里的“节奏：演示”倍率（×3）是我加的，默认的“原版数值”就是 Punch 段的威力 × 攻撃倍率。蓄力拳的威力公式还没读到，页面里是从 10 涨到 500 的直线。</li>
+    <li>打过的 Boss 只在这一次闯关里记得（原版有存档）；每场之间按 Enter 才继续，也是我定的。</li>
+    <li>倒地的动作是我挑的：按最后一下的拳种用 dmg_*_m03 / u03 / r03 / l03，反击命中用 m06；溜め拳蓄到 40 帧以上或百烈最后一击终结时，用飞出场外的动作（dmg_*_m04 / u04 / s01，位移 1685）。原版挨打后的反应状态（+0x160 的 0–11，0xc 是空闲）各放什么动作还没读，所以“没被击倒也会摔倒再起来”的情况有没有、条件是什么，页面里没有。</li>
+    <li>カウンター有几处换算是我的：原版按动作时间计数，页面把它对到出拳“还剩几帧”上——玩家的直拳（动作 8 / 16，长 15）和 CPU 的（10 / 18，长 20）是同一段动作，中心都离结束 4 个时间单位，所以剩 3–5 帧时出拳是カウンター（剩 4 帧是正中心），此外剩 1–10 帧是露出破绽；蓄力拳是挥出后的前 2 帧可被カウンター、第 3 帧露出破绽。原版的动作时间对应动作片段的哪一段没读到。直拳在页面里固定播到命中后第 5 帧，不随参数行的 フレ前/フレ後 裁短（杂兵这两列是 2 / 1，照它们裁的话拳在窗口打开之前就结束了；原版的直拳动作长度是固定的 15 / 20，那两列在原版里管什么没读到）。被カウンター的一方下一帧就收拳进 m02c（原版在哪一帧转过去没读到），上下段按被打断的那一拳的高度选，进了 m02c 就不再按“蓄力拳挥空”吃 4 倍。正中心的慢动作没做。CPU 也走同一套判定，但它的时机带 −1 到 2 帧的随机偏移，并且只在冷却结束或已经瞄准时才会在玩家出拳期间出手，所以它的カウンター很少见。画面上“现在按 J＝カウンター”的提示和“カウンター！”等文字是页面自己加的，原版文本里没有这样的字。</li>
+    <li>百烈的命中帧是量出来的：动作前 30 帧里拳伸向前的头 7 帧，前 6 下算连打、第 7 下算收尾（原版的命中帧在动作数据里，没读）。百烈每一刀挨打方都放受击动作 m02，倒地放 s01；原版是第一下动作 54、最后一下 55 / 53，编号对应哪段 dmg 动作没读到。百烈有没有炎的加成是照 setting 的注释做的（青炎 ×Technique[8]）。</li>
+    <li>命中判定：命中帧时拳峰到对方头部或身体标记点的距离 ≤ 36 就算打中（两人的站距 84 是我定的，按这个距离 15 名拳手的每种拳都够得着）。同一拳的第一下打中后，它后面的命中帧全部跟上；百烈期间对方一直处在受击硬直里；每次电压 MAX 只能放一次特殊拳。这些原版怎么判，我不知道。没够到的拳（距离不够）只把 a 版播到命中后几帧就回待机，不换成 b 版的长收势；原版这种情况怎么处理没读到。</li>
+    <li>电压 MAX（1000）持续 150 帧，期间可以放百烈连打，结束后回到 250。闪避成功后 300 帧内赤炎（×2），再成功是青炎（×3）。脸的 a–d 按剩余耐久 75/50/25% 切换，表情何时用哪张、受击火花和手套高光何时播，也是我定的。</li>
+    <li>键盘对应是我定的：J/Z = ○、K/X = △、W/↑ 和 S/↓ = ↑↓、A/D = ←；方向键 ←/→ 的进退脚步是我加的（原版输入函数里没有读 →）。操作类型 2 我做成“按一下切换”（原版代码每帧都判 ↓，按住会每帧翻转）。防御动作页面里给 12 帧（原版防御动作多长没读到，只知道至少到第 12 帧）。原版的动作时间我按“1 个时间单位 = 1 帧（30 帧 / 秒）”换算，闪避的前 8 帧、第 8 帧的カウンター、sway02 都是按这个算的。电压 MAX 时的特殊拳：原版是“0x204 &gt; 0 时换一次构え（0x208）→ 下一拳换成特殊拳（fcn.0896eec8 给出状态 13 / 21）”，按动作表的顺序它是 m03a；0x204 是不是电压 MAX 是我推的，页面里照这个结构做。CPU 的闪避只躲拳，不做闪避后的カウンター（CPU 会不会做没读到）。按键权重页面里没有做（我方 PC00 本来就是 0）。镜头、场地摆放、横幅贴图的位置也是我设计的。</li>
+  </ul>
+  <h3>还没做</h3>
+  <ul><li>挨打后各反应状态的处理函数（0x089a2a24 起的一串）：倒地放哪段动作、有没有不被判负的摔倒；出拳的命中帧；操作类型在哪儿选（设置单例 +0x08 被改写的地方）；防御动作多长、怎么结束；标记 0x1af / 0x1f5 的含义；m02c 的音效（编号 9，没对上文件）；正中心カウンター的慢动作（fcn.0898b170）；挨打动作 0.5 倍速的条件（+0x1e8 是什么）；CPU 会不会做闪避后的カウンター；フック（r01a）出拳途中按 ↑ / → 的后续动作（fcn.089a1ff0）；スタミナゲージ（パワー）的消耗一侧；镜头运动（pc00_start_cam 等没导出；boxing.ovl 里有 FOV / CameraLength / CameraRotation / CameraTarget 的调试镜头参数）；风痕特效（wind/*.i3r 的模型空间轨迹）；场地大屏幕的画面。</li>
+  <li>平局：fcn.0898bff8 的状态 4 之后有一段“双方都没得分”的处理（被击倒的一方头体各回到 500，另一方保留体力，回合数 +1 再打一场），但按读到的流程走不到那里（状态 4 总会给一方记分），它由什么触发还没读。打完之后的演出（KO 后的慢动作和结算横幅、升级显示、解锁提示、Boss 预告、存档记录）也没有，页面里用一行文字代替。</li></ul>
+</aside>
+<div id="boot"><div><h2>拳击 · 全民都爽快</h2><p id="status">加载数据…</p><p id="boothint">首次要加载模型和贴图，请稍候</p></div></div>
+<script>
+  // opened straight from disk (file://): the browser blocks this page's script modules and its data, so say how to open it instead of hanging on “加载数据…”
+  if (location.protocol === 'file:') {
+    document.getElementById('status').textContent = '这个文件不能直接双击打开';
+    document.getElementById('boothint').innerHTML = '浏览器不允许 file:// 地址的网页加载脚本模块和数据。先双击工作区根目录的 <b>start_preview.cmd</b>（弹出的窗口保持打开），再点这里：<a href="http://127.0.0.1:8765/web/boxing.html">http://127.0.0.1:8765/web/boxing.html</a>';
+  }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const FPS = 30, DT = 1 / FPS, STAND = 84, NEAR = 68, REACH = 36;   // REACH: at this standing gap the fist stops 13-31 short of its mark (measured), so every punch of every boxer connects
+const $ = s => document.querySelector(s);
+const url = p => '/' + p.split('/').map(encodeURIComponent).join('/');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = n => Math.floor(Math.random() * n);
+const pick = list => list[rand(list.length)];
+const query = new URLSearchParams(location.search);
+const debug = query.has('debug');
+const status = t => { const el = $('#status'); if (el) el.textContent = t; };
+addEventListener('error', e => status('出错：' + e.message));
+addEventListener('unhandledrejection', e => status('出错：' + (e.reason && e.reason.message || e.reason)));
+
+const loader = new GLTFLoader();
+const loadGLB = path => loader.loadAsync(url(path));
+const images = new Map(), ready = new Map();
+function loadImage(path) {             // path is relative to the workspace root (what tools/serve.py hands out)
+  if (!images.has(path)) {
+    images.set(path, new Promise(done => {
+      const img = new Image();
+      img.onload = () => { ready.set(path, img); done(img); };
+      img.onerror = () => done(null);
+      img.src = url(path);
+    }));
+  }
+  return images.get(path);
+}
+
+// ---------- the data tools/boxing_data.py collected ----------
+const data = await (await fetch('./data/boxing.json', { cache: 'no-cache' })).json();
+const SET = Object.fromEntries(Object.entries(data.setting).map(([k, v]) => [k, v.map(x => x.value)]));
+const KINDS = ['m01a', 'm02a', 'r01a', 'l01a', 'm03a'];      // the order of setting.txt's Punch section
+const BASE = { face: SET.Punch.slice(0, 5), body: SET.Punch.slice(8, 13) };
+const CHARGE = { first: SET.Punch[5], max: SET.Punch[6], frames: SET.Punch[19] };
+const COUNTER = SET.Punch[16], RUSH = SET.Punch[17], FINISH = SET.Punch[18];
+const VOLT = SET.Voltage, TEC = SET.Technique, GFX = SET.Graphics, DMG = SET.Damage, POWER = SET.ChangePower;
+const RATE = data.tables.setting_punchrate.rows, RATE_AT = RATE[1].slice(1);
+// ---------- what boxing.ovl's code does with those tables (the functions are named at the places where the page follows them) ----------
+const CODE = data.code, SURV = data.survival, PLAYER = data.tables.setting_player.rows, ZAKO = data.zako, BOSSPARA = data.tables.setting_bosspara.rows;
+const ZAKO_TYPE = ['ノーマル', 'パワー', 'スピード', 'スタミナ'], GRADE = CODE.gradeNames, trunc = Math.trunc;
+const WHOLE = new Set(CODE.wholeNumberColumns), REACT_WIN = 2;    // the CPU is attentive on a single frame of each idle loop (fcn.0896c560: the window is as long as the motion handle's 0x108, which fcn.0897ba3c sets to 1.0); two are tested so that a skipped frame does not lose it
+function clampRow(p) {               // the end of fcn.089920c0 and fcn.08992940: the durabilities and the gauge are kept inside these bounds
+  p[10] = clamp(p[10], CODE.durabilityMin[0], DMG[11]); p[11] = clamp(p[11], CODE.durabilityMin[1], DMG[11]); p[21] = clamp(p[21], CODE.durabilityMin[2], DMG[12]);
+  return p;
+}
+function zakoParams(level, type) {   // fcn.089920c0: the small fry's row of setting_zakopara.csv stretched between the two levels around its own
+  const rows = ZAKO[ZAKO_TYPE[type]], L = rows.map(r => +r[0]), next = i => (i + 1 < L.length ? L[i + 1] : Infinity);
+  const k = L.findIndex((l, i) => l <= level && (level < next(i) || (level >= CODE.levelCap && l >= CODE.levelCap)));
+  if (k < 0) return clampRow(rows[0].slice(1));                        // below the first row: that row as it is
+  const t = (level - L[k]) / (next(k) - L[k]), a = rows[k].slice(1), b = rows[level < CODE.levelCap ? k + 1 : k - 1].slice(1);
+  return clampRow(a.map((v, i) => WHOLE.has(i) ? trunc(v + t * (b[i] - v)) : v + t * (b[i] - v)));
+}
+function bossParams(row, level) {    // fcn.08992940: its own row of setting_player.csv plus its type's bonus for every ten levels
+  const lv = clamp(level, CODE.bossLevel[0], CODE.bossLevel[1]), tier = trunc(lv / CODE.bossTierLevels), bonus = BOSSPARA[CODE.pcType[row]].slice(1);
+  return clampRow(PLAYER[row].slice(1).map((v, i) => v + bonus[i] * tier));
+}
+
+const measured = Object.fromEntries(data.clips.map(c => [c.name, c]));
+const PUNCH = {};                      // [height][kind] -> the clips, the frames a punch lands, and the damage
+for (const h of ['face', 'body']) {
+  PUNCH[h] = {};
+  for (const k of [...KINDS, 'm04', 's03a']) {
+    const c = measured['pc01_atc_' + h + '_' + k];
+    const far = c.hits.filter(x => x.xyz[2] >= 44 && x.f <= 30).sort((a, b) => b.xyz[2] - a.xyz[2]);
+    const blows = c.hits.filter(x => x.xyz[2] >= 20 && x.f <= 30).sort((a, b) => a.f - b.f).slice(0, 7);    // the flurry (motion 23 / 24): six blows and the finisher of fcn.08981698, on the first seven frames on which a fist comes forward
+    const hits = k === 's03a' ? blows.map((x, i) => ({ f: x.f, hand: x.hand, final: i === blows.length - 1 })) : far.slice(0, 1);
+    PUNCH[h][k] = { a: c.name, b: (measured['pc01_atc_' + h + '_' + (k.endsWith('a') ? k.slice(0, -1) + 'b' : k + 'b')] || {}).name, frames: c.frames,      // the whiff version: m01a → m01b, m04 → m04b; the flurry has none
+                    hits: hits.map(x => ({ f: x.f, hand: x.hand, final: !!x.final })),
+                    lastHit: Math.max(...hits.map(x => x.f)),
+                    base: k === 'm04' ? CHARGE.max : k === 's03a' ? RUSH : BASE[h][KINDS.indexOf(k)] };
+  }
+}
+
+// fcn.0896eec8 (the kind of a punch): with fewer than 2 in the chain counter of the one who punches it is always the straight — motion 8 / 16 for the pad, 10 / 18 for a brain, which answers 0 at its controller's +0x08; both are the clip m02a (the table 0x1ae turns them into: 7 / 9 → 25, 8 / 10 → 26, 11 → 27, 12 → 28, 13 → 29, 14 → 30).
+// From 2 on it is drawn from setting_punchrate.csv: the column is the last whose 連続ヒット数 is not above the hits so far (0x19c), the five weights come off a random number below their sum in turn,
+// and nothing left is the straight again. Which motion a row leads to is what the code says — 9 / 7, 11, 13, 12, 10 / 8, that is m01a, r01a, m03a, l01a, m02a; the names of the rows do not all agree with it.
+// The lower bound the column is held to (0x089aa0a0) and Technique[2] on the last weight when 0x2c4 > 0 are not read / not on the page.
+const STRAIGHT = 'm02a', RATE_KIND = ['m01a', 'r01a', 'm03a', 'l01a', 'm02a'];
+function rateKind(combo) {
+  let col = 0;
+  for (let i = 0; i < RATE_AT.length; i++) if (RATE_AT[i] <= combo && RATE_AT[i] > -1) col = i;
+  const w = RATE_KIND.map((_, i) => RATE[2 + i][col + 1]), r = Math.random() * w.reduce((s, x) => s + x, 0);
+  let sum = 0;
+  for (let i = 0; i < w.length; i++) { sum += w[i]; if (r < sum) return RATE_KIND[i]; }
+  return STRAIGHT;
+}
+
+// ---------- sound ----------
+const tracks = Object.fromEntries(data.audio.tracks.map(t => [t.name, t.file]));
+const sound = {
+  ctx: null, on: true, buffers: new Map(), loops: new Map(),
+  wake() {
+    if (!this.ctx) {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      this.master = this.ctx.createGain(); this.master.gain.value = 0.8; this.master.connect(this.ctx.destination);
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  setOn(v) {
+    this.on = v;
+    if (this.master) this.master.gain.value = v ? 0.8 : 0;
+    if (!v) for (const f of [...this.loops.keys()]) this.stop(f);
+  },
+  play(file, { loop = false, volume = 1 } = {}) {
+    if (!this.on || !this.ctx || !file) return;
+    if (!this.buffers.has(file)) {
+      this.buffers.set(file, fetch(url(file)).then(r => r.arrayBuffer()).then(b => this.ctx.decodeAudioData(b)));
+    }
+    this.buffers.get(file).then(buf => {
+      const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
+      src.buffer = buf; src.loop = loop; gain.gain.value = volume;
+      src.connect(gain).connect(this.master); src.start();
+      if (loop) { this.stop(file); this.loops.set(file, { src, gain }); }
+    }).catch(e => console.warn(file, e));
+  },
+  stop(file) {
+    const l = this.loops.get(file);
+    if (!l) return;
+    this.loops.delete(file);
+    l.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05); l.src.stop(this.ctx.currentTime + 0.3);
+  },
+};
+const say = (name, o) => sound.play(tracks[name], o);
+const BODY_SND = { r01a: 'liver', l01a: 'liver', m03a: 'up' }, FACE_SND = { m01a: 'st', m02a: 'st', r01a: 'fck', l01a: 'fck', m03a: 'coke' };
+const swish = (k, h) => say(k === 'm04' ? '03_swish_max' : k === 's03a' ? '03_swish_count' : '03_swish_' + (h === 'body' ? BODY_SND[k] : FACE_SND[k]), { volume: 0.7 });
+const hitSnd = (k, h, final) => say(k === 'm04' ? '03_spe_hit' : k === 's03a' ? (final ? '03_hit_exp' : '03_hit_count') : '03_hit_' + (h === 'body' ? BODY_SND[k] : k === 'm01a' ? 'jab' : FACE_SND[k]));
+
+// ---------- scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.domElement.id = 'view';
+$('#view').replaceWith(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0e1116');
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 1, 12000);
+camera.position.set(0, 118, 335);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 46, 0);
+controls.enableDamping = true;
+controls.enabled = false;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x66707c, 2.2), new THREE.AmbientLight(0xffffff, 0.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+sun.position.set(60, 90, 120);
+scene.add(sun, sun.target);
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+
+const layerOf = m => (((m.userData.i3d || {}).layers || [])[0] || {}).texture || '';
+const uses = (m, t) => {               // the rule of tools/tat_tool.py: a track belongs to a material by name or by the texture it shows
+  const layers = ((m.userData.i3d || {}).layers || []).map(l => l.texture);
+  return layers.includes(t.material) || (!!t.default && layers.includes(t.default)) || (!t.material && !t.default && layers.includes(t.variants[0]))
+    || m.name.split('__').includes(t.material);
+};
+function tidy(root) {                 // the materials as the preview shows them: the alpha reference of the name becomes alphaTest
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    o.frustumCulled = false;
+    for (const m of [].concat(o.material)) {
+      const n = /aref([0-9a-f]+)/i.exec(m.name);
+      if (n && parseInt(n[1], 16) > 0) m.alphaTest = Math.max(m.alphaTest, parseInt(n[1], 16) / 65535);
+    }
+  });
+}
+
+class Atlas {                          // a material whose texture is one picture of a flipbook (.tat)
+  constructor(m, track, dir, loop = false) {
+    this.m = m; this.track = track; this.dir = dir; this.loop = loop; this.t = loop ? 0 : -1; this.want = null;
+  }
+  period() { const f = this.track.frames, last = f[f.length - 1]; return (last ? last[0] : 0) + (f.length > 1 ? last[0] - f[f.length - 2][0] : 1 / 30); }
+  show(name) {                         // the picture named among the track's variants, once it is loaded
+    if (this.want === name) return;
+    const img = ready.get(this.dir + name + '.png');
+    if (!img) return;
+    this.want = name; this.m.map.image = img; this.m.map.needsUpdate = true;
+  }
+  at(t) { let v = 0; for (const [time, x] of this.track.frames) { if (time > t) break; v = x; } this.show(this.track.variants[v] || this.track.variants[0]); }
+  start() { this.t = 0; this.at(0); }  // play the track once
+  hold(name) { this.t = -1; this.show(name); }      // stay on one picture
+  tick() {
+    if (this.t < 0) return;
+    this.t += DT;
+    if (this.t >= this.period()) { if (!this.loop) { this.t = -1; this.show(this.track.default || this.track.variants[0]); return; } this.t = 0; }
+    this.at(this.t);
+  }
+}
+
+const sparks = {
+  live: [], tex: new Map(),
+  dir: 'assets_png/boxing/050_effect.xb/data/boxing/effect/',
+  names: [['punch', 'punch01'], ['punch', 'punch02'], ['punch', 'punch04'], ['punch', 'punch05'], ['punch', 'punch05b'], ['punch', 'punch06'], ['punch', 'punch06b'], ['punch', 'punch06c'],
+          ['star', 'star01'], ['guard', 'guard02'], ['splush', 'guard01']],
+  preload() {
+    return Promise.all(this.names.map(([g, n]) => loadImage(this.dir + g + '/' + n + '.png').then(img => {
+      if (!img) return;
+      const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; this.tex.set(g + '/' + n, t);
+    })));
+  },
+  burst(pos, group, name, size, life = 8) {     // the effect textures sit on black: additive blending leaves only the spark
+    const map = this.tex.get(group + '/' + name);
+    if (!map) return;
+    const m = new THREE.SpriteMaterial({ map, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, rotation: Math.random() * 6.28 });
+    const s = new THREE.Sprite(m);
+    s.position.copy(pos); s.scale.set(size, size, 1); s.renderOrder = 10;
+    scene.add(s); this.live.push({ s, life, age: 0, size });
+  },
+  sprite(group, name, size) {          // a lasting one (the stars over a dizzy head)
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.get(group + '/' + name), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    s.scale.set(size, size, 1); s.renderOrder = 10;
+    return s;
+  },
+  tick() {
+    for (const p of this.live) {
+      const t = ++p.age / p.life, k = t < 0.3 ? 0.6 + t / 0.3 * 0.4 : 1 + (t - 0.3) * 0.3;
+      p.s.scale.set(p.size * k, p.size * k, 1); p.s.material.rotation += 0.12; p.s.material.opacity = t < 0.5 ? 1 : 1 - (t - 0.5) / 0.5;
+      if (p.age >= p.life) { scene.remove(p.s); p.s.material.dispose(); }
+    }
+    this.live = this.live.filter(p => p.age < p.life);
+  }
+};
+function sparkFor(dmg, flame) {        // Graphics of setting.txt: the hit effect grows with the damage (the pictures: small flashes, a ring, a big burst)
+  if (flame === 2) return ['punch', 'punch06', 76];
+  if (flame === 1) return ['punch', 'punch05b', 60];
+  if (dmg <= GFX[0]) return ['punch', pick(['punch01', 'punch02', 'punch04']), 44];
+  if (dmg <= GFX[1]) return ['punch', 'punch05', 60];
+  return ['punch', 'punch06c', 84];
+}
+
+// ---------- the motion library: PC00's body carries every clip; the others borrow them by bone name ----------
+const ref = await loadGLB('gltf_anim_v2/' + data.reference);
+const clips = new Map();
+for (const c of ref.animations) { const n = c.name.split('/').pop(); if (!clips.has(n)) clips.set(n, c); }
+const FRAMES = Object.fromEntries([...clips].map(([n, c]) => [n, Math.round(c.duration * FPS)]));
+function borrow(name, nodes) {         // the same clip for another body: every track is retargeted to the bone of that name
+  const source = clips.get(name), out = [];
+  if (!source) throw new Error('没有这个动作：' + name);
+  for (const t of source.tracks) {
+    const p = THREE.PropertyBinding.parseTrackName(t.name), bone = nodes.get(p.nodeName);
+    if (bone) { const c = t.clone(); c.name = bone.uuid + '.' + p.propertyName; out.push(c); }
+  }
+  return new THREE.AnimationClip(name, source.duration, out);
+}
+
+const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3();
+const DOWN = ['down', 'fly', 'ko'];
+// fcn.0896db08: a press is kept 10 frames while the boxer is busy (0x14c / 0x150); while the time of a guard motion (74..81) is 3.0 or less the boxer is still free to punch, charge or sway, after that not until the motion has run out.
+// The sway (motions 82..85): while 8 time units or more remain of it no punch is tested against it and the other's punch in progress turns into its whiff (fcn.0897c350, 0x089a3090);
+// ○ on time 8.0 — 8.0 to 11.0 with the flag 0x224, which is set when a charged punch swung into the sway — while the other swung into nothing is the counter (motion 23 / 24);
+// with less than 8 left and the other not in a whiff motion (25..36) the sway turns into sway02 (84 / 85). One time unit is taken as one frame of 30 a second: my assumption
+const CTRL = { buffer: 10, guardFree: 3, guardTime: 12, swayTail: 8, counterAt: 8, counterEnd: 11 };
+// 12 frames of guard is mine: how long the original's guard motion lasts has not been read
+const LOCKED = ['charge', 'break', 'down', 'fly', 'ko', 'win'];     // in these the original's input function never gets as far as the guard keys (the charge, a guard broken, the three damage motions 54-56)
+const REACT = { m01a: 'm01', m02a: 'm02', r01a: 'r01', l01a: 'l01', m03a: 'm03', m04: 'm05', s03a: 'm02' };
+
+class Fighter {
+  constructor(game, index, side, params) {
+    this.game = game; this.index = index; this.side = side;      // side +1: stands at −X and faces +X (the player)
+    this.c = data.characters[index];
+    this.p = params || this.c.params || [];                      // the row of parameters the fight was set up with (setting_player.csv, or what zakoParams / bossParams made of it)
+    this.atk = this.p[0] || 1;
+    this.root = new THREE.Group();
+    this.root.rotation.y = side * Math.PI / 2;                   // the model faces +Z: turn it onto the fight axis
+    this.forward = new THREE.Vector3(side, 0, 0);
+    this.nodes = new Map(); this.actions = new Map(); this.retiring = new Set(); this.atlas = [];
+    this.mixer = new THREE.AnimationMixer(this.root);
+    this.ready = false;
+    this.reset();
+  }
+
+  reset() {
+    this.state = 'idle'; this.stance = 'face'; this.frame = 0; this.until = 0; this.punch = null;
+    this.maxHp = { face: this.p[10] || 1000, body: this.p[11] || 1000 };
+    this.hp = { ...this.maxHp }; this.red = { face: 0, body: 0 };
+    this.voltage = 0; this.voltageLeft = 0; this.rushed = false; this.power = 0; this.flame = 0; this.flameLeft = 0;
+    this.guardMax = this.p[28] || 20; this.guard = this.guardMax;
+    this.combo = 0; this.comboLeft = 0; this.buffered = false; this.bufLeft = 0; this.armed = false; this.chargePlan = 0; this.poseAfter = false;
+    this.counterEnd = CTRL.counterAt;
+    // the marks fcn.089a2060 deals with at the start of a motion: 0x99 this punch is a counter, 0x9c it began on the exact centre of the other's, 0x9a this boxer is open and takes eight times as much, 0x1ad its punch is being countered
+    this.counter = false; this.exact = false; this.exposed = false; this.countered = false; this.reeling = false;
+    // the CPU's controller (the +0x10 / +0x1c / +0x20 / +0x38 of fcn.0896d348): how long since its last reaction, the punches its combo still has, its cooldown, whether it has taken the stance the other leaves open
+    this.cool = 60; this.aimed = false; this.plan = 0; this.wait = 0; this.feintAt = 0; this.rushN = 0; this.winAt = 0;
+    this.heal = null;                                      // what the result of the last fight gives back, a little at a time
+    this.hist = Array.from({ length: 6 }, () => [0, 0, 0, 0, 0, 0]); this.histClock = 0; this.idleClock = 0;     // the record of its last 900 frames that a 学習係数 reads (fcn.089a2680)
+    this.clock = 0; this.steps = 0;
+    this.x = -this.side * STAND / 2;
+    this.root.position.set(this.x, 0, 0);
+    if (this.stars) { scene.remove(this.stars); this.stars = null; }
+    if (this.ready) { this.setLevel(); this.toIdle(0); }
+  }
+
+  async load() {
+    const parts = await Promise.all(this.c.parts.map(p => loadGLB(p.glb)));
+    const at = this.c.parts.findIndex(p => p.name.toLowerCase().startsWith('body'));
+    this.root.add(parts[at].scene);
+    parts[at].scene.traverse(o => { if (o.name) this.nodes.set(o.name, o); });
+    const bones = [...this.nodes.keys()].filter(n => n.startsWith('Bip01')).sort((a, b) => b.length - a.length);
+    this.faces = {};
+    for (const [i, g] of parts.entries()) {
+      if (i === at) continue;
+      const level = /^face_lv([a-d])/i.exec(this.c.parts[i].name), moving = new Set();
+      g.scene.traverse(o => {
+        for (let a = o.parent; a; a = a.parent) if (moving.has(a)) return;
+        const base = o.name.slice(o.name.lastIndexOf('|') + 1);
+        if (base.includes('9z')) { o.visible = false; return; }           // the scaled-down ghost copies
+        const bone = bones.find(b => base.startsWith(b + '9'));
+        if (!bone) return;
+        this.nodes.get(bone).add(o);                                       // the engine's rule: the part keeps its local matrix under the bone
+        moving.add(o);
+        if (level && !this.faces[level[1].toLowerCase()]) this.faces[level[1].toLowerCase()] = o;
+      });
+    }
+    const seen = new Set();
+    this.bodyAtlas = []; this.faceAtlas = []; this.gloveAtlas = [];
+    this.root.traverse(o => {
+      if (!o.isMesh) return;
+      o.frustumCulled = false;
+      for (const m of [].concat(o.material)) {
+        if (seen.has(m)) continue;
+        seen.add(m);
+        const n = /aref([0-9a-f]+)/i.exec(m.name);
+        if (n && parseInt(n[1], 16) > 0) m.alphaTest = Math.max(m.alphaTest, parseInt(n[1], 16) / 65535);
+        if (!m.map) continue;
+        const t = this.c.tracks.find(t => uses(m, t));
+        if (!t) continue;
+        const a = new Atlas(m, t, this.c.textures);
+        this.atlas.push(a);
+        if (/^body_lv/i.test(layerOf(m))) this.bodyAtlas.push(a);
+        else if (/^face_lv/i.test(layerOf(m))) this.faceAtlas.push(a);
+        else if (/^globe_lv/i.test(layerOf(m))) this.gloveAtlas.push(a);
+      }
+    });
+    const wanted = new Set();
+    for (const t of this.c.tracks) for (const v of t.variants) wanted.add(v);
+    await Promise.all([...wanted].map(v => loadImage(this.c.textures + v + '.png')));
+    this.hands = { L: this.nodes.get('Bip01LHandNub'), R: this.nodes.get('Bip01RHandNub') };
+    this.head = this.nodes.get('Bip01Head'); this.pelvis = this.nodes.get('Bip01Pelvis');
+    this.shadow = this.game.shadow.clone();
+    scene.add(this.root, this.shadow);
+    this.ready = true;
+    this.setLevel(); this.face('0'); this.toIdle(0);
+    this.mixer.update(0);
+  }
+
+  setLevel() {                        // the face a→d by what is left of the durability (those the character has)
+    const have = ['a', 'b', 'c', 'd'].filter(l => this.faces[l]);
+    const left = Math.min(this.hp.face / this.maxHp.face, this.hp.body / this.maxHp.body);
+    this.level = have[Math.min(left > 0.75 ? 0 : left > 0.5 ? 1 : left > 0.25 ? 2 : 3, have.length - 1)];
+    for (const [l, o] of Object.entries(this.faces)) o.visible = l === this.level;
+  }
+
+  face(expr) {                        // 0 calm, 1 eyes shut, 2 grimace, 6 shouting, 8 grin, 9 surprised (by the pictures)
+    this.faceExpr = expr;
+    for (const a of this.faceAtlas) {
+      const base = layerOf(a.m).replace(/_\d+$/, ''), name = a.track.variants.find(v => v.replace(/_\d+$/, '') === base && v.endsWith('_' + expr));
+      a.hold(name || a.track.default || a.track.variants[0]);
+    }
+  }
+
+  action(name) {
+    if (!this.actions.has(name)) this.actions.set(name, this.mixer.clipAction(borrow(name, this.nodes)));
+    return this.actions.get(name);
+  }
+
+  play(name, { fade = 4, loop = false, time = 0, again = false } = {}) {
+    const next = this.action(name);
+    if (this.current === next && this.clipLoop === loop && !again) return;
+    next.reset();
+    next.loop = loop ? THREE.LoopRepeat : THREE.LoopOnce;
+    next.clampWhenFinished = !loop;
+    next.timeScale = 1;
+    next.time = time;
+    next.play();
+    if (this.current && this.current !== next) {
+      this.current.fadeOut(Math.max(1, fade) * DT); this.retiring.add(this.current); next.fadeIn(Math.max(1, fade) * DT);
+    }
+    this.retiring.delete(next);
+    this.current = next; this.clip = name; this.clipLoop = loop; this.frame = Math.round(time * FPS);
+  }
+
+  toIdle(fade = 4) {
+    this.state = 'idle';
+    this.unflag();                      // fcn.089a2060: the marks of the last motion go with the start of the next one
+    this.play('pc01_loop_' + this.stance, { loop: true, fade });
+    this.drawWindow();
+  }
+
+  unflag() { this.counter = this.exact = this.exposed = this.countered = this.reeling = false; }
+
+  drawWindow() {                      // where in its idle loop the CPU's attentive stretch opens (fcn.0896c560): a random place between the two shares its type has in the overlay
+    const T = CODE.reactionTiming[this.type || 0], n = FRAMES['pc01_loop_' + this.stance] || 60;
+    this.winAt = trunc((T[0] + Math.random() * (T[1] - T[0])) * (n - 1));
+  }
+
+  setStance(h) { if (this.state === 'idle') this.guardTo(h); }     // the CPU's changes of guard wait until it is free
+
+  // the guard height (0x17c): in the original it follows the keys in every motion but a few; the idle clip changes at once, a motion in progress goes on in the stance it began with
+  guardTo(h) {
+    if (this.stance === h) return;
+    this.stance = h;
+    if (this.voltageLeft > 0) this.armed = true;                    // 0x208: a change of guard while 0x204 > 0; fcn.0896eec8 answers the next punch with its special one (motion 13 / 21 — m03a by the numbering; that 0x204 is the voltage at its maximum is my reading)
+    if (this.state !== 'idle') return;
+    this.play('pc01_loop_' + h, { loop: true });
+    this.drawWindow();
+    say(this.side > 0 ? '03_kamae_pc' : '03_kamae_em', { volume: 0.5 });
+  }
+
+  guardKeys(type) {                    // the three control types of the original (the setting singleton's +0x08; its constructor leaves 0 in it)
+    const low = held(KEYS.low);
+    if (type === 0) { if (held(KEYS.high)) this.guardTo('face'); else if (low) this.guardTo('body'); }     // hold ↑ for the high guard, ↓ for the low one; with neither held it stays as it is
+    else if (type === 1) this.guardTo(low ? 'body' : 'face');                                           // hold ↓ for the low guard, let go of it for the high one
+    else if (hit(KEYS.low)) this.guardTo(this.stance === 'face' ? 'body' : 'face');                     // ↓ turns it: the original tests the key on every frame it is held, the page on the press
+  }
+
+  h(i) { let n = 0; for (const w of this.hist) n += w[i]; return n; }     // one counter of the record over all six pages (0x089a7858 … 0x089a79d8)
+
+  probe() {                           // a punch of this boxer begins: the guard the other may turn (fcn.089a2060) and the CPU's sway in answer (fcn.0896c268)
+    const foe = this.game.other(this), learn = foe.p[31] || 0;
+    if (foe.side < 0 && rand(100) < trunc(this.p[19] + trunc(this.h(3) / 3) * learn)) foe.setStance(this.stance);     // only the CPU's guard turns by itself: whether the original turns the player's too was not read, the player's follows its own keys
+    if (foe.side < 0 && foe.state === 'idle') {
+      foe.cool = Math.max(foe.cool, 30 + rand(30));                                                      // fcn.0896d348: held back while a punch is coming
+      if (rand(100) < trunc(foe.p[30] + (trunc(foe.h(3) / 2) - foe.h(0)) * learn / 3)) foe.startSway();
+    }
+  }
+
+  arm(kind, h) {                      // a punch: only the frames around its hit are shown (setting_player.csv フレ前/フレ後)
+    const P = PUNCH[h][kind], jab = ['m01a', 'r01a', 'l01a'].includes(kind), slow = kind === 'm04' || kind === 's03a';
+    const straight = kind === STRAIGHT, before = P.hits[0].f - (jab ? this.p[2] : this.p[1]), after = P.lastHit + (jab ? this.p[4] : this.p[3]);
+    // The straight lasts until five frames after its hit whatever フレ後 says: its motion has one length in the original (15 for the pad's, 20 for a brain's), and the counter window is counted back from its end — with the 1 of the zako rows the punch would be over before the window opened
+    return { ...P, kind, height: h, start: slow ? 0 : clamp(before, 0, P.hits[0].f - 1),      // the hit frame is always entered, whatever the numbers say
+            end: slow ? P.frames : clamp(straight ? Math.max(after, P.lastHit + 5) : after, P.lastHit + 1, P.frames), connected: false, charged: 0, table: false };
+  }
+
+  startPunch(kind, offset = 0) {      // fcn.089a2060: a motion begins — the marks 0x99 / 0x9a go, then what the ○ test left (0x9b / 0x9d) is turned into them
+    this.punch = this.arm(kind, this.stance);
+    this.state = kind === 's03a' ? 'rush' : 'punch';
+    this.buffered = false; this.feintAt = 0; this.rushN = 0; this.hist[0][2]++;
+    this.counter = this.exact = this.exposed = false;
+    if (kind !== 's03a') this.judge(offset);       // the ○ test (fcn.089a7420) is made before the motion starts; the counter out of a sway (23 / 24) has none
+    const lead = this.punch.hits[0].f - this.punch.start;      // the blend from the stance ends with the wind-up, or a 2-frame punch is half unfolded when it lands
+    this.play(this.punch.a, { time: this.punch.start / FPS, fade: Math.max(1, Math.min(4, lead)) });
+    this.swishAt = Math.max(this.frame + 1, this.punch.hits[0].f - 2);
+    this.probe();
+  }
+
+  window(offset = 0) {                // fcn.089a7420, the test made when ○ goes down: the other's punch has to be a straight (8 / 10 / 16 / 18) of the guard this boxer punches in, or a charged one (14 / 22 with 0x1fc > 0), and its chain counter below 2
+    const foe = this.game.other(this), P = foe.punch;
+    if (foe.state !== 'punch' || !P || P.height !== this.stance || P.table) return '';
+    const charged = P.kind === 'm04' && P.charged > 0;
+    if (!charged && P.kind !== STRAIGHT) return '';
+    // Its motion time is counted here from the end of the punch, as what is left of it: in the original the centre is 11 for the pad's straight (15 long) and 16 for a brain's (20 long), 4 before the end both times.
+    // How the original's time falls on the clip frames is my reading. The charged punch (25 long): 19 to 24 is the counter, 19 to 25 leaves the attacker open
+    const left = P.lastHit + (charged ? 0 : 5) - foe.frame - offset;      // counted from the hit frame of the straight (it lands with 5 left, the centre is the next frame), not from the frames the row shows after it
+    if (charged) return left > 1 && left <= 5 ? 'counter' : left === 1 ? 'exposed' : '';
+    // The straight: the centre is where 4 are left; 構えキーウェイト of the one who tests (the 9th number of its row, 0 for PC00) takes 0.5 off a side of the window for every point
+    const kw = this.p[8] || 0, lo = trunc((2.9 - kw) * 0.5), hi = trunc((3.1 - kw) * 0.5 + 1);
+    if (left > 4 - hi && left <= 4 + lo) return left === 4 ? 'exact' : 'counter';
+    return left <= 9 + lo && left > lo - 1 ? 'exposed' : '';
+  }
+
+  judge(offset) {                     // fcn.0896db08 / fcn.0896c560: 0x9b is set when the test answers yes in its counter mode, otherwise 0x9d when it does in its open mode
+    const w = this.window(offset);
+    if (w === 'exposed') this.exposed = true;
+    else if (w) { this.counter = true; this.exact = w === 'exact'; }
+  }
+
+  startCharge() {                     // 溜め (motion 14 / 22): the wind-up, then the fist held back until the key comes up (at most 60 frames); △ is not put through the ○ test
+    this.counter = this.exact = this.exposed = false;
+    this.punch = this.arm('m04', this.stance);
+    this.state = 'charge'; this.buffered = false; this.feintAt = 0;
+    this.play(this.punch.a);
+    say('03_spe_chrg', { loop: true, volume: 0.6 });
+  }
+
+  release() {
+    this.current.paused = false;
+    this.current.time = 22 / FPS; this.frame = 22; this.state = 'punch';
+    this.swishAt = 23;
+    sound.stop(tracks['03_spe_chrg']);
+    this.probe();
+  }
+
+  startSway() {                        // スウェイ (motion 82 / 83): its first part cannot be hit and turns the other's punch into a whiff, ○ on its 8th frame is the counter, and without a punch to sway it ends in sway02
+    const name = 'pc01_sway_' + this.stance;
+    this.unflag();
+    this.state = 'sway'; this.swayOK = false; this.until = FRAMES[name]; this.swaySafe = this.until - CTRL.swayTail + 1; this.counterEnd = CTRL.counterAt;
+    this.play(name, { fade: 2 });
+  }
+
+  whiff() {                            // 0x1ae: the other's sway has turned this punch into its whiff version (motion 25..36): nothing in it can land any more
+    const P = this.punch, name = P.b || PUNCH[P.height].m03a.b;       // a counter (23 / 24) that is swayed away goes on as the whiff of 13 / 21
+    this.unflag();
+    this.play(name, { time: Math.min(this.frame, FRAMES[name] - 1) / FPS, fade: 2 });
+    this.state = 'recover'; this.until = FRAMES[name]; this.feintAt = 0;
+  }
+
+  reel() {                             // 0x1ad: the straight — or the charged punch — of a boxer who is being countered breaks off into m02c (motion 37 / 38) instead of going on to its end or back to the stance
+    const name = 'pc01_atc_' + (this.punch ? this.punch.height : this.stance) + '_m02c';      // 37 / 38 by the height of the punch that breaks off (mine: whether the original reads the punch or the guard was not read)
+    this.play(name, { fade: 2 });
+    this.state = 'recover'; this.until = FRAMES[name]; this.reeling = true;
+    this.plan = 0; this.wait = 0; this.feintAt = 0; this.countered = false;
+    this.punch = null;                  // the motion is 37 / 38 now, no longer the charged punch: the 4 of 溜めパンチ空振り中 (fcn.089a8de8, motions 30 / 36) is not for a boxer who is being countered
+  }
+
+  swayWin(foe) {                       // a punch of the other has run into the first part of this sway
+    this.swayOK = true; this.power = Math.min(20, this.power + POWER[1]);
+    this.flame = this.flame === 1 ? 2 : 1; this.flameLeft = TEC[3];
+    this.game.toast(this.side > 0 ? (this.flame === 2 ? 'スウェイ成功！青炎' : 'スウェイ成功！赤炎') : '对手闪避成功', 50);
+    say('03_crowd_s', { volume: 0.6 });
+    if (foe.punch && foe.punch.kind === 'm04') this.counterEnd = CTRL.counterEnd;      // 0x224: a charged punch (14 / 22 → 30 / 36) swung into nothing, so the counter may come on frames 8 to 11
+  }
+
+  step(dir) {                         // footwork along the axis: the two never overlap and never leave the mat
+    const other = this.game.other(this), v = dir * 2.2 * this.side;
+    this.x = this.side > 0 ? clamp(this.x + v, -250, other.x - NEAR) : clamp(this.x + v, other.x + NEAR, 250);
+    if (--this.steps <= 0) { this.steps = 14; say('03_footstep0' + (1 + rand(4)), { volume: 0.35 }); }
+  }
+
+  spot(h) {                           // where a punch of this height aims; a boxer leaning away in a sway or in the sway02 stagger is judged where it stands (marks measured from the idle pose): the last part of a sway and the stagger can be hit
+    if (this.state === 'sway' || this.state === 'stagger') return h === 'face' ? V2.set(this.x + 2 * this.side, 96, 0) : V2.set(this.x - 5 * this.side, 76, 0);
+    if (h === 'face') return this.head.getWorldPosition(V2).add(V3.set(0, 8, 0));
+    return this.pelvis.getWorldPosition(V2).addScaledVector(this.forward, 8).add(V3.set(0, 30, 0));
+  }
+
+  nearSpot(p) {                       // the flurry punches high and low: the mark nearer to the fist's height
+    const head = this.head.getWorldPosition(V2).y + 8, body = this.pelvis.getWorldPosition(V3).y + 30;
+    return Math.abs(p.y - head) < Math.abs(p.y - body) ? this.spot('face') : this.spot('body');
+  }
+
+  throwAt(foe, k) {                   // the hit frame of a punch: does the fist reach?
+    const fist = this.hands[k.hand].getWorldPosition(V1);
+    const spot = this.punch.kind === 's03a' ? foe.nearSpot(fist) : foe.spot(this.punch.height), d = fist.distanceTo(spot);
+    if (debug) this.game.log.push(`${this.side > 0 ? '我方' : '对手'} ${this.punch.kind} f${k.f}${k.final ? '终结' : ''} ${k.hand}拳 距离 ${d.toFixed(1)}`);
+    for (const a of this.gloveAtlas) a.start();       // the glove's one-frame highlight
+    if (d > REACH && !this.punch.connected) return;       // once a punch has landed, the recoil of its own earlier hits cannot make its later hits miss
+    this.punch.connected = true;
+    this.game.resolve(this, foe, k, fist.clone().lerp(spot, 0.5));
+  }
+
+  take(h, dmg) {
+    if (this.state === 'charge') sound.stop(tracks['03_spe_chrg']);
+    this.hp[h] -= dmg;                   // not stopped at zero (fcn.089a1820 / fcn.089a1c08): a gauge can go below it, and the knockout test is on the average of the two
+    this.red[h] = Math.min(this.maxHp[h] - Math.max(0, this.hp[h]), this.red[h] + dmg * DMG[0] / 100);
+    this.power = Math.max(0, this.power + POWER[3]); this.combo = 0;
+    for (const a of this.bodyAtlas) a.start();       // the body's 8-frame hit flash
+    this.setLevel();
+  }
+
+  react(h, kind, counter) {           // a punch that lands: which stagger the motion set offers for this situation
+    const open = this.stance !== h, key = REACT[kind], late = this.red[h] >= DMG[10];
+    let name;
+    if (counter) name = 'pc01_dmg_' + h + '_m05';          // the attacker's 0x99: the hit handlers give motion 45 (face) / 52 (body) whatever the state of the one who takes it
+    else if (h === 'face') name = open ? `pc01_dmg_face_${kind === 'r01a' && late ? 'r02' : kind === 'l01a' && late ? 'l02' : key}` : 'pc01_dmg_face_m05';
+    else name = open ? 'pc01_dmg_body_u02' + (Math.random() < 0.5 ? 'b' : '') : `pc01_dmg_body_${key}`;
+    this.unflag();
+    this.play(name, { fade: 2, again: true });
+    // fcn.089a2060 starts a reaction at one and a half times the speed (fcn.089a6d50 of the attacker above 0; at half speed when it is below — what 0x1e8 is is not read, the page always takes the fast one)
+    this.current.timeScale = 1.5; this.frame = 0;
+    this.state = 'hit'; this.until = Math.ceil(FRAMES[name] / 1.5);
+    this.plan = 0; this.wait = 0; this.feintAt = 0;      // a punch that lands ends the chain the CPU was throwing
+  }
+
+  knockdown(kind, h, o = {}) {          // fcn.089a6ed8 has said this boxer is knocked out: in 闯关 the fall is the end of the fight (fcn.0898bff8 neither counts nor goes back into it)
+    const K = { m01a: 'm03', m02a: 'm03', m03a: 'm03', r01a: 'r03', l01a: 'l03', m04: h === 'face' ? 'm04' : 'u04', s03a: 's01' };
+    let n = K[kind];
+    if (o.counter) n = 'm06';
+    else if (kind === 'm04' && !o.fly) n = 'm03';
+    if (h === 'body' && n === 'm03') n = 'u03';
+    const fly = !!o.fly && ['m04', 'u04', 's01'].includes(n), name = 'pc01_dmg_' + h + '_' + n;
+    this.unflag();
+    this.play(name, { fade: 3 });
+    this.state = fly ? 'fly' : 'down'; this.until = FRAMES[name];
+    say(fly ? '03_whoosh_ko' : '03_down');
+    this.game.onDown(this, fly);
+  }
+
+  stun() {                            // ピヨリ: swaying, open to everything
+    this.unflag();
+    this.play('pc01_dmg_stun01', { fade: 2 });
+    this.state = 'stun'; this.until = FRAMES.pc01_dmg_stun01 + 50;
+    say('03_damage_star'); say('03_piyopiyo', { loop: true, volume: 0.7 });
+    this.stars = sparks.sprite('star', 'star01', 46);
+    scene.add(this.stars);
+    this.game.toast('ピヨリ！');
+  }
+
+  breakGuard() {
+    const name = 'pc01_guard_' + this.stance + '04';
+    this.unflag();
+    this.play(name, { fade: 2 });
+    this.state = 'break'; this.until = FRAMES[name] + 20;
+    this.guard = 0;
+    say('03_guard_brk');
+    this.game.toast('ガードブレイク！');
+  }
+
+  winPose() {
+    this.unflag();
+    this.play('pc01_win', { fade: 6 });
+    this.state = 'win'; this.until = FRAMES.pc01_win;
+  }
+
+  dispose() {
+    scene.remove(this.root, this.shadow);
+    if (this.stars) scene.remove(this.stars);
+    this.mixer.stopAllAction();
+    const mats = new Set();
+    this.root.traverse(o => { if (o.geometry) o.geometry.dispose(); [].concat(o.material || []).forEach(m => mats.add(m)); });
+    for (const m of mats) { for (const k of Object.keys(m)) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); }
+  }
+
+  tick(foe) {
+    for (const a of this.atlas) a.tick();
+    this.mixer.update(DT);               // the pose of this frame comes first, so the hit tests see the fists where they are drawn
+    this.frame++;
+    const s = this.state, P = this.punch;
+    if (this.poseAfter && s === 'idle') { this.poseAfter = false; this.winPose(); }     // the winner's pose waits for its own last punch to end
+    if (this.counter && s === 'punch') { foe.countered = true; foe.flame = 0; foe.flameLeft = 0; }     // fcn.0897c350: while my 0x99 is set no hit is tested against me at all, and on every frame the other is marked as countered (0x1ad) and loses its flame (fcn.089a9398)
+    if (s === 'punch' || s === 'rush') {
+      if (this.countered) this.reel();      // 0x1ad: the punch of a boxer who is being countered breaks off into m02c (motion 37 / 38)
+      else if (this.feintAt && this.frame >= this.feintAt) this.cancel(foe);
+      else {
+        if (this.frame === this.swishAt) swish(P.kind, P.height);
+        for (const k of P.hits) if (k.f === this.frame) this.throwAt(foe, k);
+        if (s === 'rush' && P.connected && foe.state === 'hit' && foe.frame + 1 >= foe.until) foe.until++;     // the flurry keeps its target reeling until the last blow
+        if (this.state === s && !P.connected && P.kind === 'm04' && this.frame === P.lastHit + 1) {     // a charged punch that hit nothing goes on as its whiff version from this frame (the motions 14 / 22 → 30 / 36); the other kinds do so only when a sway has turned them into it (whiff())
+          const f = this.frame;
+          this.play(P.b, { time: f / FPS, fade: 2 });
+          this.state = 'recover'; this.until = FRAMES[P.b];
+        }
+        if ((this.state === 'punch' || this.state === 'rush') && this.frame >= P.end) { this.endChain(); this.toIdle(); }
+      }
+    } else if (['recover', 'hit', 'guard', 'break', 'stagger'].includes(s)) {
+        if (this.frame >= this.until) { if (s === 'recover') this.endChain(); this.toIdle(4); }
+    } else if (s === 'stun') {
+      if (this.frame >= this.until) { sound.stop(tracks['03_piyopiyo']); this.toIdle(); }
+    } else if (s === 'sway') {
+      const early = this.frame < this.swaySafe;
+      if (early && ['punch', 'rush'].includes(foe.state)) { foe.whiff(); this.swayWin(foe); }      // 0x1ae, set on the other for as long as 8 time units remain
+      else if (!early && foe.state !== 'recover') {     // 0x089a2f4c: the last 8 time units with the other not in a whiff motion → sway02 (0x54 / 0x55), the stagger that takes three times the damage
+        const name = 'pc01_sway_' + this.stance + '02';
+        this.play(name, { fade: 2 }); this.state = 'stagger'; this.until = FRAMES[name];
+      } else if (this.frame >= this.until) {
+        if (this.side < 0 && foe.state === 'stun' && this.voltageLeft > 0 && !this.rushed && rand(100) < this.p[32] + foe.h(2) * (this.p[31] || 0) * 2) {
+          this.rushed = true; this.cool = CODE.cpuCooldown; this.startPunch('s03a');       // スウェイ時の百烈率 (fcn.0896c3d8)
+        } else this.toIdle();
+      }
+    } else if (s === 'charge') {
+      if (this.frame >= 12) {
+        if ((this.side > 0 ? held(KEYS.charge) : this.chargePlan-- > 0) && this.punch.charged < CHARGE.frames) { this.current.paused = true; this.punch.charged++; }
+        else this.release();
+      }
+    } else if (s === 'win') {
+      if (this.frame >= this.until) this.play('pc01_win03', { fade: 10, loop: true });
+    } else if (s === 'fly') {
+      if (this.frame >= this.until) { this.state = 'ko'; this.game.onLanded(this); }     // the body stays where it landed: the result is given once
+    }
+    // the CPU's clocks (fcn.0896d348): the cooldown runs down while it is free
+    if (this.state === 'idle' && this.cool > -360) this.cool--;
+    // the record a 学習係数 is multiplied with (fcn.089a2680): six pages of 150 frames; the fifth counter gets one for every 60 frames spent free or swaying
+    if (++this.histClock >= CODE.historyPeriod[0]) { this.histClock = 0; this.hist.pop(); this.hist.unshift([0, 0, 0, 0, 0, 0]); }
+    if (['idle', 'guard', 'sway', 'stagger'].includes(this.state) && ++this.idleClock >= CODE.historyPeriod[1]) { this.idleClock = 0; this.hist[0][4]++; }
+    // the gauges of setting.txt
+    if (this.voltageLeft > 0 && --this.voltageLeft === 0) { this.voltage = VOLT[2]; this.rushed = false; this.armed = false; say('03_gauge_up', { volume: 0.5 }); }
+    if (this.flameLeft > 0 && --this.flameLeft === 0) this.flame = 0;
+    if (this.comboLeft > 0 && --this.comboLeft === 0) this.combo = 0;
+    if (++this.clock % POWER[4] === 0) this.power = Math.min(20, this.power + 1);
+    if (this.clock % DMG[7] === 0) for (const h of ['face', 'body']) {
+      const heal = Math.min(this.red[h], DMG[8]);
+      if (heal) { this.hp[h] = Math.min(this.maxHp[h], this.hp[h] + heal); this.red[h] -= heal; this.setLevel(); }
+    }
+    if (this.clock % 30 === 0 && this.guard < this.guardMax && this.state !== 'break') this.guard++;
+    const want = ['punch', 'rush', 'charge'].includes(this.state) ? '6' : ['hit', 'stun', 'stagger', 'break'].includes(this.state) ? '2'
+      : ['down', 'fly', 'ko'].includes(this.state) ? '9' : this.state === 'win' ? '8' : '0';
+    if (want !== this.faceExpr) this.face(want);
+    this.root.updateMatrixWorld(true);
+    for (const a of this.retiring) if (a.getEffectiveWeight() < 1e-3) { a.stop(); this.retiring.delete(a); }
+    const p = this.pelvis.getWorldPosition(V1);
+    this.shadow.position.set(p.x, (Math.abs(p.x) > 460 ? 100 : 0) + 2, p.z);
+    if (this.stars) { this.stars.position.copy(this.head.getWorldPosition(V2)).y += 34; this.stars.material.rotation += 0.2; }
+  }
+
+  control() {                         // the player: fcn.0896db08, in its order — the guard first, then what a swaying or a free boxer may do
+    if (!LOCKED.includes(this.state)) this.guardKeys(game.ctype);
+    const punch = hit(KEYS.punch), charge = hit(KEYS.charge);
+    if (this.state === 'sway' || this.state === 'stagger') {
+      if ((punch || this.buffered === 'punch') && this.counterOpen()) {
+        this.buffered = false; this.game.toast('カウンター！', 50);
+        return this.startPunch('s03a');                                       // motion 23 / 24: the counter, thrown out of the sway in the guard it has
+      }
+      if ((punch || charge) && this.frame <= CTRL.counterAt) { this.buffered = punch ? 'punch' : 'charge'; this.bufLeft = CTRL.buffer; }    // ○ is kept up to time 8.0 of the sway; a press that is no counter only waits for the next free moment
+      else if (this.buffered && --this.bufLeft <= 0) this.buffered = false;
+    } else if (this.state === 'idle' || (this.state === 'guard' && this.frame <= CTRL.guardFree)) {     // the guard motions (74..81) leave the boxer free while their time is 3.0 or less; from then on nothing comes out before they end (kept, if it is a press)
+      if (charge || this.buffered === 'charge') return this.startCharge();     // △: the charge punch of the guard it has (0x16 / 0xe)
+      if (punch || this.buffered) return this.punchOut();                     // ○: a punch of the guard it has, or the press kept while it was busy
+      if (hit(KEYS.sway)) return this.startSway();                            // ←: the sway of the guard it has (0x52 / 0x53)
+      if (down.has('ArrowLeft')) this.step(-1);
+      if (down.has('ArrowRight')) this.step(1);
+    } else if (this.state !== 'charge' && (punch || charge)) {                // 0x14c: a press while busy is kept for 10 frames (never during the charge)
+      this.buffered = punch ? 'punch' : 'charge'; this.bufLeft = CTRL.buffer;
+    } else if (this.buffered && --this.bufLeft <= 0) this.buffered = false;
+    this.root.position.x = this.x;
+  }
+
+  counterOpen() {                      // the sway branch of fcn.0896db08: time 8.0 (8.0 to 11.0 with the flag 0x224), while the other's punch is being swayed away or it is in a whiff motion; sway02 has its own time, and no flag
+    const f = this.frame, whiffed = this.game.other(this).state === 'recover';
+    return whiffed && (this.state === 'stagger' ? f === CTRL.counterAt : f >= CTRL.counterAt && f <= this.counterEnd);
+  }
+
+  punchOut() {
+    this.buffered = false;
+    if (this.armed && this.voltageLeft > 0 && !this.rushed) { this.rushed = true; this.armed = false; return this.startPunch('m03a'); }    // 0x208: the special punch a change of guard has armed
+    return this.startPunch('m02a');       // fcn.0896eec8: the first punch of a chain is always the straight (motion 8 / 16 for the pad), the punch rate table only comes in from the third
+  }
+
+  endChain() { if (!(this.side < 0 ? this.plan > 0 : this.buffered)) this.hist[0][3]++; }    // 0x089a56d8: a chain of punches is over
+
+  cancel(foe) {                        // フェイント (fcn.089a1ff0): the punch is pulled back after its first frames; one that the other has bitten on is answered at once
+    this.hist[0][0]++; this.feintAt = 0;
+    this.cool = foe.state === 'sway' ? -1 : 60;
+    this.toIdle(4);
+  }
+
+  swing(foe, kind, table) {           // a punch of the CPU: a plain one is its fixed straight, a linked one (table) comes from the punch rate table, and its ○ test is made with a random offset of −1..2 time units (fcn.0896c560); the last block of that function may turn it into a feint
+    this.startPunch(kind || (table ? rateKind(this.combo) : STRAIGHT), -1 + rand(4));
+    if (table) this.punch.table = true;        // fcn.089a7420 only tests a punch whose chain counter is below 2: a straight drawn from the table cannot be countered either
+    if (foe && rand(100) < trunc(this.p[29] + foe.h(1) * (this.p[31] || 0))) this.feintAt = this.frame + 1;
+  }
+
+  charge() {                           // 溜めパンチ: fcn.0896bd80 holds it for 25-44 frames before the punch comes out
+    this.chargePlan = 13 + rand(20); this.cool = CODE.cpuCooldown; this.startCharge();
+  }
+
+  alert() {                            // the one frame of its idle loop that it is attentive on (fcn.0896c560)
+    const f = this.frame % (FRAMES['pc01_loop_' + this.stance] || 60);
+    return f >= this.winAt && f < this.winAt + REACT_WIN;
+  }
+
+  open(foe) {                          // the cooldown is over: fcn.0896b8e0 (a dizzy other), fcn.0896bd80 (溜めパンチ), then fcn.0896c560
+    const p = this.p, dizzy = ['stun', 'break'].includes(foe.state);
+    if (this.voltageLeft > 0 && !this.rushed && rand(2)) { this.rushed = true; return this.startPunch('m03a'); }    // when its voltage is at the maximum: mine, that code was not read
+    if (rand(100) < (dizzy ? p[25] / 10 : p[25])) return this.charge();
+    if (dizzy) return this.swing(foe);
+    return this.decide(foe);
+  }
+
+  decide(foe) {                        // fcn.0896c560
+    const p = this.p, learn = p[31] || 0, ready = this.cool < 0, other = f => (f === 'face' ? 'body' : 'face');
+    const foeFree = foe.state === 'idle' || foe.state === 'charge', h = i => foe.h(i);
+    let copied = false;
+    if (!this.aimed && !ready && foeFree) {                            // the guard block: follow the other's stance, or answer with a jab from either one
+      if (rand(90) <= trunc(p[17] * 5)) { this.setStance(foe.stance); copied = true; }
+      else if (rand(100) < 20) { this.setStance(rand(2) ? 'body' : 'face'); return this.swing(foe); }
+    }
+    // a punch of the other in progress stops the roll (a charging or reeling other does not): then only an aimed or a cooled-down attack comes out
+    const midRush = foe.state === 'punch' || foe.state === 'rush';
+    const roll = rand(360) < trunc(p[14] * 30 + (h(0) + h(4)) * learn * 2), attack = roll ? !midRush : this.aimed || ready;
+    if (attack && !copied) {
+      if (foeFree && !this.aimed && !ready && rand(90) <= trunc(p[16] * 5 + (h(0) + h(4)) * learn * 3)) { this.setStance(other(foe.stance)); this.aimed = true; return; }   // ガードの逆を狙う
+      this.plan = Math.max(0, trunc(p[15] - 1) + rand(CODE.cpuComboRandom)); this.cool = CODE.cpuCooldown; this.aimed = false;
+      return this.swing(foe);
+    }
+    if (rand(90) <= p[18]) return this.startSway();
+  }
+
+  chain(foe) {                         // 連打 (fcn.0896bfa8): the planned punches follow without waiting for the cooldown
+    if (this.wait > 0) { if (--this.wait === 0) this.link(foe); return; }
+    if (rand(3) === 0) { this.setStance(foe.stance === 'face' ? 'body' : 'face'); this.wait = 10; return; }    // every third link begins with a change of stance
+    this.link(foe);
+  }
+
+  link(foe) {
+    this.plan--; this.cool = CODE.cpuCooldown;
+    if (rand(100) < this.p[26]) this.charge(); else this.swing(foe, null, true);     // the punches after the first come from the punch rate table (the 2 of the chain counter is read as: a punch that follows another; where the CPU's counter is raised was not read)
+  }
+
+  think(foe) {                         // the CPU, only while it is free: fcn.0896d348 runs every frame and ends in fcn.0896c560
+    if (this.state !== 'idle') return;
+    this.root.position.x = this.x;
+    if (this.plan > 0) return this.chain(foe);
+    if (this.cool < 0) return this.open(foe);                           // the cooldown is over: it decides on every frame until something comes out
+    if (this.alert()) return this.decide(foe);                          // before that: only on the attentive frame of its idle loop
+    if (Math.abs(foe.x - this.x) > STAND + 8) this.step(1);             // footwork: mine
+  }
+}
+
+// ---------- keys ----------
+// the original reads the pad in fcn.0896db08: ○ punches at the guard height, △ held charges, ↑ / ↓ set the guard, ← sways; which keyboard key stands in for which is mine
+const KEYS = { punch: ['KeyJ', 'KeyZ'], charge: ['KeyK', 'KeyX'], high: ['KeyW', 'ArrowUp'], low: ['KeyS', 'ArrowDown'], sway: ['KeyA', 'KeyD'] };
+const down = new Set(), pressed = new Set();
+const hit = list => list.some(c => pressed.has(c)), held = list => list.some(c => down.has(c));
+addEventListener('keydown', e => {
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  down.add(e.code); pressed.add(e.code);
+  const el = document.activeElement;   // the keys belong to the fight: whatever control has the focus lets go of it (a number can still be typed into the level box)
+  if (el && el !== document.body && (el.tagName !== 'INPUT' || /^(Key|Enter|Space|Arrow)/.test(e.code))) el.blur();
+  if (e.code === 'Enter') game.start();
+  if (e.code === 'KeyP') game.pause();
+  if (e.code === 'KeyC') setCamera(!free);
+  if (e.code === 'KeyM') setSound(!sound.on);
+  if (e.code === 'Backquote') $('#debug').style.display = $('#debug').style.display === 'block' ? 'none' : 'block';
+});
+addEventListener('keyup', e => down.delete(e.code));
+addEventListener('blur', () => down.clear());
+
+// ---------- HUD ----------
+const BANNER = 'assets_png/boxing/010_board.xb10/data/boxing/menu/banner/';
+const strips = { ko: ['banner.png', 0, 0, 256, 85], fight: ['banner.png', 0, 170, 256, 86],
+                 round1: ['round.png', 0, 0, 256, 48], excellent: ['round02.png', 0, 0, 256, 128] };
+function banner(key) {               // a strip of the game's banner atlases (the zh-TW board archive is the one that has them)
+  const [file, x, y, w, h] = strips[key], c = $('#banner'), img = ready.get(BANNER + file);
+  c.classList.remove('on'); void c.offsetWidth;
+  if (!img) return;
+  c.width = w; c.height = h;
+  c.getContext('2d').clearRect(0, 0, w, h); c.getContext('2d').drawImage(img, x, y, w, h, 0, 0, w, h);
+  c.classList.add('on');
+}
+const hideBanner = () => $('#banner').classList.remove('on');
+const STANCE = { face: '上段构え', body: '下段构え' };
+
+function sideHTML() {
+  return `<div class="name"><span class="who"></span><small class="sub"></small></div>
+    <div class="bar" data-h="face"><i class="red"></i><i class="now"></i><span>头（上段耐久）</span></div>
+    <div class="bar" data-h="body"><i class="red"></i><i class="now"></i><span>体（下段耐久）</span></div>
+    <div class="bar volt"><i class="now"></i><span>ボルテージ</span></div>`;
+}
+$('#left').innerHTML = sideHTML(); $('#right').innerHTML = sideHTML();
+function drawSide(el, f) {
+  el.querySelector('.who').textContent = f.c.label + (f.side > 0 ? '（我方）' : '（对手）');
+  const head = f.side > 0 ? STANCE[f.stance] + (game.mode === 'run' ? ` · 闯关 Lv ${game.run.level}` : '') : (f.tag || STANCE[f.stance]);
+  el.querySelector('.sub').textContent = `${head} · パワー ${Math.round(f.power)}`;
+  for (const bar of el.querySelectorAll('.bar:not(.volt)')) {
+    const h = bar.dataset.h, m = f.maxHp[h];
+    bar.querySelector('.now').style.transform = `scaleX(${clamp(f.hp[h] / m, 0, 1)})`;          // a gauge can be below zero after the knockout blow: the bar just stays empty
+    bar.querySelector('.red').style.transform = `scaleX(${clamp((f.hp[h] + f.red[h]) / m, 0, 1)})`;
+  }
+  const volt = el.querySelector('.volt');
+  volt.querySelector('.now').style.transform = `scaleX(${Math.min(1, f.voltage / VOLT[0])})`;
+  volt.classList.toggle('max', f.voltageLeft > 0);
+  const cue = f.side < 0 && game.player && game.phase === 'fight' && ['counter', 'exact'].includes(game.player.window());     // the hint under the CPU's name is the page's own, the original has none
+  const text = cue ? '现在按 J＝カウンター' : f.flame === 2 ? '青炎' : f.flame === 1 ? '赤炎' : f.voltageLeft > 0 ? (f.side > 0 ? 'MAX：换一次构え后出拳＝特殊拳' : 'MAX！')
+    : f.state === 'stun' ? '眩晕' : f.state === 'break' ? '防御被打破' : f.counter ? 'カウンター！' : f.reeling ? '被カウンター' : f.exposed ? '露出破绽（挨打 ×8）' : '';
+  let tag = el.querySelector('.tag');
+  if (text) {
+    if (!tag) { tag = document.createElement('span'); tag.className = 'tag'; el.querySelector('.name').appendChild(tag); }
+    tag.textContent = text;
+  } else if (tag) tag.remove();
+}
+
+// ---------- the game ----------
+class Game {
+  constructor() {
+    this.phase = 'title'; this.frame = 0; this.toastLeft = 0; this.log = []; this.pace = 1; this.paused = false; this.ctype = 0;
+    this.mode = 'run'; this.busy = false; this.carry = null; this.startHp = 0; this.run = this.freshRun();
+    this.best = 0; try { this.best = +localStorage.getItem('boxing.best') || 0; } catch (e) { /* no storage: the record lives as long as the page */ }
+  }
+
+  freshRun() { return { level: 0, inc: 1, pending: false, force: false, boss: false, wins: 0, lost: false, hp: null, beaten: new Set(), unlocked: [false, false] }; }
+
+  opponent() {                        // fcn.0898dc88: the next opponent of the run
+    const r = this.run; r.level = Math.min(CODE.levelCap, r.level + r.inc); r.inc = 0;     // the level is that of the opponent being built
+    const level = r.level;
+    let boss = r.pending; r.pending = false;
+    if (!boss && (r.force || rand(100) < trunc(SURV.bossChance + SURV.bossChancePerLevel * level))) { r.pending = true; boss = true; }    // the flag it sets is for the fight after this one
+    r.force = false; r.boss = boss;
+    if (!boss) {
+      const row = level <= SURV.hardLevel ? 12 : level <= SURV.exHardLevel ? 13 : 14, type = rand(4);
+      return { index: row, type, params: zakoParams(level, type), tag: `Lv ${level} · ザコ（${ZAKO_TYPE[type]}）` };
+    }
+    const min = [SURV.grade0, SURV.grade1, SURV.grade2], grade = [2, 1, 0].find(g => min[g][0] <= level) ?? 0;     // the lowest level of each grade, at the first difficulty
+    const w = PLAYER.slice(0, 12).map((_, i) => CODE.pcGrade[i] === grade ? (r.beaten.has(i) ? trunc(100 - SURV.preferUnowned) : 100) : 0);    // a beaten boss comes back less often
+    let n = rand(w.reduce((a, b) => a + b, 0)), row = 0;
+    while (n >= w[row]) n -= w[row++];
+    return { index: row, type: CODE.pcType[row], params: bossParams(row, level), tag: `Lv ${level} · ボス（${GRADE[grade]}）` };
+  }
+
+  async setup(practice) {             // a new pair for the mode that is selected
+    if (this.mode === 'free') { const o = practice(); return this.build(+$('#me').value, o.index, { foe: o.params }, null, o); }
+    this.run = this.freshRun();
+    return this.nextFight();
+  }
+
+  async nextFight(auto = false) {     // 闯关: the next opponent, built around the player's character; auto = the fight starts by itself
+    const r = this.run, me = +$('#me').value, o = this.opponent(), level = r.level;
+    this.phase = 'load';
+    await this.build(me, o.index, { me: me >= 12 ? zakoParams(1, 0) : PLAYER[me].slice(1), foe: o.params }, r.hp, o);
+    if (!auto) this.toast(`第 ${r.wins + 1} 场　${o.tag}　按 Enter 开赛`, 9999);
+    return level;
+  }
+
+  async build(me, foe, params = {}, carry = null, meta = {}) {
+    status('加载拳手…');
+    for (const f of [this.player, this.cpu]) if (f) f.dispose();
+    this.player = new Fighter(this, me, 1, params.me); this.cpu = new Fighter(this, foe, -1, params.foe);
+    this.cpu.tag = meta.tag || ''; this.cpu.type = meta.type || 0; this.carry = carry;
+    await Promise.all([this.player.load(), this.cpu.load()]);
+    this.phase = 'title'; this.paused = false; $('#pause').textContent = '暂停（P）';
+    hideBanner(); this.toast('按 Enter 或点“开始”', 9999);
+  }
+
+  other(f) { return f === this.player ? this.cpu : this.player; }
+
+  start() {
+    sound.wake();
+    if (this.phase === 'title' || (this.phase === 'ko' && this.mode === 'free')) return this.begin();
+    if (this.phase !== 'ko' || this.busy) return;
+    const r = this.run;                                       // 闯关: Enter brings the next opponent, and a loss starts the run over
+    if (r.lost) { this.run = this.freshRun(); this.carry = null; }
+    else {                                       // what is left of the player's durability goes along, with the recovery that has not arrived yet
+      const A = this.player;
+      for (const h of ['face', 'body']) if (A.heal) A.hp[h] = Math.min(A.maxHp[h], A.hp[h] + A.heal[h]);
+      A.heal = null; this.run.hp = { face: A.hp.face, body: A.hp.body };
+    }
+    this.busy = true;
+    return this.nextFight(true).then(() => { this.busy = false; this.begin(); });
+  }
+
+  begin() {
+    const A = this.player, B = this.cpu;
+    for (const f of [A, B]) f.reset();
+    if (this.carry) for (const h of ['face', 'body']) A.hp[h] = Math.min(A.maxHp[h], this.carry[h]);     // fcn.0898dc88 keeps it within the player's own maxima
+    A.setLevel();
+    this.startHp = A.hp.face + A.hp.body;                     // what fcn.0898d854 measures the result of the fight against
+    for (const l of [...sound.loops.keys()]) sound.stop(l);
+    this.phase = 'intro'; this.frame = 0; hideBanner(); this.toast('', 1);
+    say('03_gong'); banner('round1');
+    say('03_crowd_base', { loop: true, volume: 0.5 }); say('03_crowd_l', { loop: true, volume: 0.3 });
+    sound.play(data.audio.streams.bgm03.file, { loop: true, volume: 0.35 });
+  }
+
+  pause() {
+    if (this.phase === 'title' || this.phase === 'ko') return;
+    this.paused = !this.paused;
+    $('#pause').textContent = this.paused ? '继续（P）' : '暂停（P）';
+  }
+
+  toast(text, frames = 70) { $('#toast').textContent = text; this.toastLeft = frames; }
+
+  onDown(f, fly) {                     // fcn.0898bff8: a knocked-out boxer is not counted out, the result sequence starts at once
+    if (fly) { this.phase = 'fly'; return; }          // the fight is over once the body lands
+    this.finish(this.other(f), f, 'down');
+  }
+
+  onLanded(f) { this.finish(this.other(f), f, 'ringout'); }
+
+  finish(winner, loser, how) {
+    if (this.phase === 'ko') return;    // a knockdown of the loser while the result is being shown is not a second result
+    this.phase = 'ko'; hideBanner();
+    for (const l of [...sound.loops.keys()]) sound.stop(l);
+    if (winner.state === 'charge') sound.stop(tracks['03_spe_chrg']);
+    banner('ko');
+    say('03_hit_ko'); say('03_down_ko'); say('03_applause', { volume: 0.7 }); say('03_applause_res', { loop: true, volume: 0.4 });
+    if (['idle', 'guard', 'charge'].includes(winner.state)) winner.winPose(); else winner.poseAfter = true;     // a punch still in progress ends first
+    if (this.mode === 'run') {
+      const r = this.run, won = winner === this.player;
+      if (!won) { r.lost = true; this.record(r.level); return this.toast(`到达 Lv ${r.level}（${r.wins} 胜，最高 Lv ${this.best}）　按 Enter 从头再来`, 9999); }
+      this.settle(); r.wins++;
+      if (r.boss) r.beaten.add(loser.index);
+      this.record(r.level + r.inc);
+      return this.toast(`WIN！Lv ${r.level} → ${r.level + r.inc}${r.grade ? '（' + r.grade + '）' : ''}　体力回复 ${Math.round(r.heal)}${r.pending || r.force ? '　下一场是ボス' : ''}　按 Enter 继续`, 9999);
+    }
+    this.toast(how === 'ringout' ? 'リングアウト！按 Enter 再来一局' : 'K.O.！按 Enter 再来一局', 9999);
+  }
+
+  settle() {                           // fcn.0898d854: how far the level goes up, by how cleanly the fight was won
+    const r = this.run, A = this.player;
+    const now = A.hp.face + A.hp.body + A.red.face + A.red.body + 0.01;     // fcn.089a1720 (durability) + fcn.089a1740 (red gauge)
+    const perfect = this.startHp <= now, excellent = this.startHp - GFX[2] <= now;     // banner 7 and banner 8 of the original
+    r.inc = perfect ? 3 : excellent ? 2 : 1; r.grade = perfect ? 'パーフェクト' : excellent ? 'エクセレント' : '';
+    if (r.level + r.inc >= 1000) r.inc = CODE.levelCap - r.level;
+    const after = r.level - 1 + r.inc;                     // the level the fight was played at, plus the increment
+    const reached = (at, i) => !r.unlocked[i] && after >= at;                 // the first time an unlock level is reached (0xf5)…
+    const crossed = trunc((r.level - 1) / 10) !== trunc(after / 10);         // …and the fight that carries the run into a new decade (0xf6)
+    const early = [SURV.hardLevel, SURV.exHardLevel].some(reached) || crossed;      // either one: state 1 of fcn.0898bff8 queues a helping for it at once
+    [SURV.hardLevel, SURV.exHardLevel].forEach((at, i) => { if (after >= at) r.unlocked[i] = true; });
+    if (early && r.pending) { r.force = true; r.pending = false; }     // a boss that was only due becomes a forced one
+    // fcn.0898bff8 → fcn.0898e580: one helping is 200 for a perfect fight + 500 − 5×等级, never below 0. A boss win gets two of them while the result banner shows, a fight that crosses a decade or reaches an unlock level gets one more; all of those are back in 15 frames. An ordinary win gets its single helping before the next fight, over 30 frames
+    const bonus = perfect ? 200 : 0, base = Math.max(0, SURV.recover + SURV.recoverPerLevel * r.level);
+    const shown = r.boss || early, one = bonus + (shown ? trunc(base) : base);      // what state 1 and the win flow of fcn.0898bff8 pass on is cut to a whole number, the later helping is not
+    const shares = (r.boss ? 2 : 1) + (r.boss && early ? 1 : 0), frames = shown ? 15 : 30;
+    r.heal = one * shares;
+    A.heal = { face: Math.min(r.heal / 2, A.maxHp.face - A.hp.face), body: Math.min(r.heal / 2, A.maxHp.body - A.hp.body) };
+    A.healRate = { face: A.heal.face / frames, body: A.heal.body / frames };      // fcn.0898e580 fixes the per-frame share when the amount is set
+  }
+
+  record(level) { try { this.best = Math.max(this.best, level); localStorage.setItem('boxing.best', this.best); } catch (e) { /* no storage: the record lives as long as the page */ } }
+
+  resolve(a, d, k, at) {              // a punch of a reaches d at the frame k
+    if (DOWN.includes(d.state) || this.phase === 'ko') return;
+    if (d.counter) return;             // fcn.0897c350 returns before its hit test while 0x99 is set: nothing lands on a boxer whose punch is a counter
+    const P = a.punch, kind = P.kind, flurry = kind === 's03a', counter = a.counter;      // 0x99 of the attacker: this punch began inside the other's counter window
+    const h = flurry ? (k.final ? 'body' : 'face') : P.height;      // the flurry's six blows hit the face gauge and its finisher the body one, whatever the guard it was thrown in (fcn.08981698 / fcn.08981d80)
+    if (d.state === 'sway' && d.frame < d.swaySafe) {      // the first part of a sway (fcn.0897c350 returns before its hit test): the swayer's own tick has normally turned this punch into a whiff already; this is for the other order of the two
+      a.whiff(); d.swayWin(a); return;
+    }
+    if (!flurry && !counter && ['idle', 'guard'].includes(d.state) && d.stance === h && d.guard > 0) {     // the guard holds: the same stance blocks that height (a counter never meets a guard: the one it answers has broken off)
+      d.guard--; a.power = Math.max(0, a.power + POWER[2]); a.combo = 0;
+      d.play('pc01_guard_' + h + '0' + (2 + rand(2)), { fade: 2, again: true });     // every blocked punch starts the guard motion afresh
+      d.unflag();
+      d.state = 'guard'; d.until = d.side > 0 ? CTRL.guardTime : 6;      // 12 frames of guard is mine (the original's guard motion length is unread); the CPU's is one clip
+      sparks.burst(at, ...pick([['guard', 'guard02', 60], ['splush', 'guard01', 60]]), 7);
+      if (d.guard <= 0) d.breakGuard();
+      say('03_hit_guard');
+      return;
+    }
+    let base = k.final ? FINISH : P.base;
+    if (kind === 'm04') base = CHARGE.first + (CHARGE.max - CHARGE.first) * P.charged / CHARGE.frames;
+    if (counter) base = COUNTER;       // the hit handlers (0x0897dd4c, 0x0897fddc …): Punch[16] カウンター in place of the punch's own value while the attacker's 0x99 is set
+    let dmg = base * a.atk * this.pace;
+    if (a.flame) dmg *= (kind === 'm04' ? a.flame === 2 ? TEC[7] : TEC[6] : flurry ? a.flame === 2 ? TEC[8] : 100 : a.flame === 2 ? TEC[5] : TEC[4]) / 100;
+    if (flurry) {                       // the flurry's own hit tests call fcn.089a8de8 and drop its result, so it has no state multiplier: the defender's guard height equal to the attacker's halves a blow, and one blow is at most ten times its Punch value
+      if (d.stance === P.height) dmg *= 0.5;
+      dmg = Math.min(dmg, base * 10);
+    } else {
+      let taken = 1;                    // fcn.089a8de8: a factor that starts at 1.0 and takes the Technique percentages of the defender's state
+      if (d.exposed) taken *= TEC[12] / 100;                                                        // カウンター状態で喰らった時: 0x9a, set when this boxer's own punch began in the other's open stretch, until that motion ends
+      if (d.state === 'charge') taken *= TEC[13] / 100;                                          // 溜め中
+      if (d.state === 'punch' && d.punch && d.punch.kind === 'm04') taken *= TEC[14] / 100;      // 溜めパンチ中
+      if (d.state === 'recover' && d.punch && d.punch.kind === 'm04') taken *= TEC[15] / 100;    // 溜めパンチ空振り中
+      if (d.state === 'break') taken *= TEC[16] / 100;                                           // ガードブレイク中
+      if (d.state === 'stun') taken *= TEC[18] / 100;                                            // ピヨリ時
+      if (d.state === 'stagger') taken *= TEC[9] / 100;                                          // スウェー失敗よろけ
+      dmg *= taken;
+    }
+    dmg = Math.min(dmg, CODE.hitDamageMax[counter && a.exact ? 0 : 1]);     // fcn.089a1820 / fcn.089a1c08: one hit is at most 1000, or 1500 for a counter punch that began on the exact centre of the other's (0x99 && 0x9c)
+    if (debug) this.log.push(`  命中 ${kind}${counter ? '（反击）' : d.exposed && !flurry ? '（对方露出破绽）' : ''} → ${d.side > 0 ? '我方' : '对手'} 伤害 ${dmg.toFixed(0)}`);
+    a.combo++; a.comboLeft = 45; a.power = Math.min(20, a.power + POWER[0]);
+    const gain = kind === 'm04' ? VOLT[7] : kind === 's03a' ? VOLT[3] : VOLT[(P.height === 'face' ? 3 : 8) + KINDS.indexOf(kind)];     // the face kinds and the body kinds have their own columns
+    a.voltage = Math.min(VOLT[0], a.voltage + gain * (a.p[12] || 1));
+    if (a.voltage >= VOLT[0] && a.voltageLeft === 0) { a.voltageLeft = VOLT[1]; say('03_gauge_up'); if (a.side < 0) this.toast('对手电压 MAX！', 60); }
+    if (kind === 's03a') a.rushN++;
+    sparks.burst(at, ...sparkFor(dmg, a.flame));
+    hitSnd(kind, h, k.final);
+    if (counter) this.toast(a.side > 0 ? 'カウンター！' : '被カウンター！', 50);             // the words are the page's: the game's text files carry no message for a counter
+    else if (d.exposed && !flurry) this.toast(a.side > 0 ? 'カウンター！（对方出拳露出破绽 ×8）' : '出拳太早，被カウンター ×8', 50);
+    else if (dmg > GFX[2] && !k.final) { banner('excellent'); this.bannerTimer = 45; }     // strictly above: the code tests "below the old value − 200"
+    d.take(h, dmg);
+    if ((d.hp.face + d.hp.body) / 2 <= 0) return d.knockdown(kind, h, { fly: k.final || (kind === 'm04' && P.charged >= 40), counter });     // fcn.089a6ed8: knocked out when the average of the two gauges is not above zero — the punch code's only knockout test (the hit-reaction states of +0x160 are not read yet)
+    if (d.red[h] >= DMG[9] && Math.random() < (d.p[27] || 3) * a.combo / 100) return d.stun();
+    d.react(h, kind, counter);
+  }
+
+  step() {
+    this.frame++;
+    const A = this.player, B = this.cpu;
+    if (this.phase === 'load') { pressed.clear(); return; }     // the new pair is still on its way in: nothing to step yet
+    if (this.phase === 'intro') {
+      const k = clamp((this.frame - 70) / 30, 0, 1);                        // they bow a little apart, then glide into place
+      for (const f of [A, B]) { f.x = -f.side * (STAND / 2 + 28 * (1 - k)); f.root.position.x = f.x; }
+      if (this.frame === 1) for (const f of [A, B]) { f.state = 'intro'; f.play(FRAMES[f.c.id + '_start'] ? f.c.id + '_start' : 'pc00_start', { fade: 8 }); }
+      if (this.frame === 62) { banner('fight'); say('03_kamae_pc', { volume: 0.5 }); }
+      if (this.frame >= 100) { hideBanner(); for (const f of [A, B]) f.toIdle(6); this.phase = 'fight'; }
+    } else if (this.phase === 'fight') {
+      A.control(); B.think(A);
+    }
+    A.tick(B); B.tick(A);
+    if (A.heal && this.phase === 'ko') {               // fcn.0898e688: a fixed share a frame, so the whole amount is back in the frames the helping was queued with
+      for (const h of ['face', 'body']) if (A.heal[h] > 0) { A.hp[h] = Math.min(A.maxHp[h], A.hp[h] + A.healRate[h]); A.heal[h] = Math.max(0, A.heal[h] - A.healRate[h]); }
+      if (!(A.heal.face > 0 || A.heal.body > 0)) A.heal = null;
+      A.setLevel();
+    }
+    if (this.bannerTimer > 0 && --this.bannerTimer === 0 && this.phase === 'fight') hideBanner();
+    if (this.toastLeft > 0 && this.toastLeft < 9000 && --this.toastLeft === 0) $('#toast').textContent = '';
+    sparks.tick(); gallery.tick();
+    drawSide($('#left'), A); drawSide($('#right'), B);
+    if (debug) {
+      $('#debug').textContent = `${this.phase} f${this.frame}\n我方 ${A.state} ${A.stance} f${A.frame} hp ${Math.round(A.hp.face)}/${Math.round(A.hp.body)}\n对手 ${B.state} ${B.stance} f${B.frame} hp ${Math.round(B.hp.face)}/${Math.round(B.hp.body)}\n` + this.log.slice(-6).join('\n');
+      this.log.length = 0;
+    }
+    pressed.clear();
+  }
+}
+
+const game = new Game();
+window.__game = game;
+window.__view = { camera, scene, renderer, controls };
+
+// camera
+let free = false;
+// ringside camera, above the near ropes (they are at z = 276, y 15..115) so they run along the bottom of the picture
+const camAt = new THREE.Vector3(0, 200, 420), camLook = new THREE.Vector3(0, 60, 0), want = new THREE.Vector3(), look = new THREE.Vector3();
+function setCamera(v) {
+  free = v; controls.enabled = v;
+  $('#cam').textContent = v ? '镜头：自由（C）' : '镜头：比赛（C）';
+  if (v) { controls.target.copy(camLook); camera.position.copy(camAt); controls.update(); }
+}
+function setSound(v) { sound.setOn(v); $('#sound').textContent = v ? '声音：开（M）' : '声音：关（M）'; }
+function cameraTick() {
+  if (free) { controls.update(); return; }
+  const A = game.player, B = game.cpu;
+  if (!A || !A.ready || !B.ready) return;
+  const a = A.pelvis.getWorldPosition(V1), b = B.pelvis.getWorldPosition(V2);
+  const away = Math.max(Math.abs(a.x), Math.abs(b.x)) > 500;           // somebody is flying out of the ring
+  look.copy(away ? (Math.abs(a.x) > 500 ? a : b) : a.clone().add(b).multiplyScalar(0.5));
+  look.y = away ? 70 : 60;
+  want.set(look.x * (away ? 1 : 0.6), away ? 160 : 200, away ? 520 : 420);
+  camLook.lerp(look, 0.12); camAt.lerp(want, 0.12);
+  camera.position.copy(camAt); camera.lookAt(camLook);
+}
+window.__view.tick = (n = 1) => {            // step the game by hand (tests, background tabs); the real loop stops stepping
+  manual = true;
+  for (let i = 0; i < n; i++) game.step();
+  cameraTick(); renderer.render(scene, camera);
+};
+
+// boot
+status('加载场地…');
+const stage = await Promise.all([loadGLB(data.stage.ring.glb), ...data.stage.gallery.map(loadGLB), loadGLB(data.stage.shadow.shadow01.glb)]);
+for (const g of stage) tidy(g.scene);
+scene.add(...stage.slice(0, -1).map(g => g.scene));
+game.shadow = stage.at(-1).scene;      // the template of the blob under each boxer
+const crowd = data.stage.flipbooks.galelly1, crowdDir = 'assets_png/' + crowd.dir + '/';
+await Promise.all(crowd.variants.map(v => loadImage(crowdDir + v + '.png')));
+const crowdAtlas = [];
+for (const g of stage.slice(1, -1)) {
+  const mats = new Set();
+  g.scene.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => mats.add(m)); });
+  for (const m of mats) if (m.map && uses(m, crowd)) crowdAtlas.push(new Atlas(m, crowd, crowdDir, true));
+}
+const gallery = { tick() { for (const a of crowdAtlas) a.tick(); } };
+await Promise.all([...new Set(Object.values(strips).map(s => s[0]))].map(f => loadImage(BANNER + f)));
+await sparks.preload();
+
+$('#me').innerHTML = data.characters.map((c, i) => `<option value="${i}">${c.label}</option>`).join('');
+$('#foe').innerHTML = $('#me').innerHTML;
+const pickId = q => { const i = data.characters.findIndex(c => c.id === q); return i < 0 ? 0 : i; };
+$('#me').value = pickId(query.get('p'));
+$('#foe').value = query.has('c') ? pickId(query.get('c')) : 12;
+$('#mode').innerHTML = '<option value="run">模式：闯关</option><option value="free">模式：练习</option>';
+$('#type').innerHTML = '<option value="r">类型随机</option>' + ZAKO_TYPE.map((t, i) => `<option value="${i}">${t}</option>`).join('');
+game.mode = query.get('m') === 'free' ? 'free' : 'run'; $('#mode').value = game.mode;
+$('#lv').value = clamp(+query.get('lv') || 1, 1, CODE.levelCap);
+$('#type').value = ['0', '1', '2', '3'].includes(query.get('t')) ? query.get('t') : 'r';
+let savedType = null; try { savedType = localStorage.getItem('boxing.ctype'); } catch (e) { /* no storage: the choice lives as long as the page */ }
+game.ctype = ['0', '1', '2'].includes(query.get('ct')) ? +query.get('ct') : +savedType || 0;      // the original's default control type is 0
+$('#ctype').value = game.ctype;
+const practice = () => {              // 练习: PC12-14 are small fry of the chosen level and type, PC00-11 are bosses of the chosen level
+  const i = +$('#foe').value, type = $('#type').value === 'r' ? rand(4) : +$('#type').value, lv = clamp(Math.round(+$('#lv').value) || 1, 1, CODE.levelCap);
+  const zako = i >= 12;
+  return { index: i, type: zako ? type : CODE.pcType[i], params: zako ? zakoParams(lv, type) : bossParams(i, lv), tag: `Lv ${lv} · ${zako ? 'ザコ（' + ZAKO_TYPE[type] + '）' : 'ボス（' + GRADE[CODE.pcGrade[i]] + '）'}` };
+};
+window.__practice = practice;
+const syncMode = () => { $('#foeBox').style.display = game.mode === 'free' ? '' : 'none'; $('#mode').value = game.mode; };
+syncMode();
+const rebuild = () => game.setup(practice).then(() => $('#boot')?.remove()).catch(e => status('加载失败：' + e.message));
+await rebuild();
+addEventListener('pointerdown', () => sound.wake());
+$('#start').onclick = () => game.start();
+$('#pause').onclick = () => game.pause();
+$('#cam').onclick = () => setCamera(!free);
+$('#sound').onclick = () => setSound(!sound.on);
+$('#note').onclick = () => $('#notes').classList.toggle('on');
+$('#pace').onchange = () => { game.pace = +$('#pace').value; $('#pace').blur(); };
+$('#ctype').onchange = () => { game.ctype = +$('#ctype').value; try { localStorage.setItem('boxing.ctype', game.ctype); } catch (e) { /* no storage */ } $('#ctype').blur(); };
+$('#mode').onchange = () => { game.mode = $('#mode').value; syncMode(); rebuild(); $('#mode').blur(); };
+$('#me').onchange = rebuild;
+for (const id of ['foe', 'lv', 'type']) $('#' + id).onchange = () => { if (game.mode === 'free') rebuild(); };
+
+let last = performance.now(), acc = 0, manual = false;
+function frame(now) {
+  requestAnimationFrame(frame);
+  acc += Math.min(0.25, (now - last) / 1000); last = now;
+  if (!manual) while (acc >= DT) { acc -= DT; if (game.paused) pressed.clear(); else game.step(); }
+  cameraTick();
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
