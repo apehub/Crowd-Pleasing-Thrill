@@ -301,15 +301,13 @@ def draws(shape):
     return out
 
 
-def variant_lists(t4d):
-    """Vertex lists of a draw, one list per variant. Every type 55 holds its type 4f copies; the copies
-    carry the same geometry and differ only in vertex colours (UVs rarely), i.e. alternative display
-    states such as a semi-transparent or black shadow version of the mesh."""
-    out = []
-    for t55 in under(t4d, 0x55):
-        for t4f in under(t55, 0x4f):
-            out.append([n for n in under(t4f, 0x50) if n.data])
-    return out
+def draw_parts(t4d):
+    """Vertex lists of a draw by part and copy: per type 55 part a list of its type 4f copies, each a
+    list of type 50 vertex lists. A draw holds one or more parts (each with its own bounding box); the
+    copies of a part carry the same geometry and differ only in vertex colours (UVs rarely), i.e.
+    alternative display states such as a semi-transparent or black shadow version of the mesh, or a
+    second texture layer. Copy 0 of every part is the mesh itself."""
+    return [[[n for n in under(t4f, 0x50) if n.data] for t4f in under(t55, 0x4f)] for t55 in under(t4d, 0x55)]
 
 
 def skeleton(m):
@@ -522,10 +520,10 @@ def export_model(m, tex, rel_dir, scale=1.0, y_up=True, all_variants=False):
     in the bone's own space (identity bind). Rigid shapes and their vertices live in the space of
     the DAG node they are bound to (type 59), so they become mesh nodes under it without a matrix.
     With y_up the root nodes are turned by 180 degrees so that the engine's y-down world (the
-    root's matrix in every file) becomes the models' own y-up space. A draw may hold several variants
-    of its vertex lists (same geometry, other vertex colours); only the first is exported unless
-    all_variants is set, the others then become meshes named '<shape>#<n>'. Returns (doc, bin, stats,
-    warnings)."""
+    root's matrix in every file) becomes the models' own y-up space. A draw may hold several parts
+    and each part several copies of its vertex lists (same geometry, other vertex colours or UVs);
+    copy 0 of every part is the mesh, the other copies are exported only when all_variants is set and
+    then become meshes named '<shape>#<n>'. Returns (doc, bin, stats, warnings)."""
     d, rp = m.data, m.root_payload()
     g = Gltf()
     parents, local, world, name_of = skeleton(m)
@@ -667,11 +665,13 @@ def export_model(m, tex, rel_dir, scale=1.0, y_up=True, all_variants=False):
             return skinned
 
         for t4d, group in draws(shape):
-            variants = variant_lists(t4d)
-            if not variants:
+            parts = draw_parts(t4d)  # the ground of wars/field_00 is the 2nd and 3rd part of its draws
+            first = [n for copies in parts if copies for n in copies[0]]
+            rest = [c for copies in parts for c in copies[1:]]
+            if not first:
                 continue
-            weighted = emit(t4d, group, variants[0], 0, prims, extra, local_prims, local_extra, local_bones) or weighted
-            for vi, lists in enumerate(variants[1:], 1):  # alternative display states of the same geometry
+            weighted = emit(t4d, group, first, 0, prims, extra, local_prims, local_extra, local_bones) or weighted
+            for vi, lists in enumerate(rest, 1):  # alternative display states of the same geometry
                 stats['variants'] += 1
                 if not all_variants:
                     continue
@@ -738,7 +738,10 @@ def default_png_root(model_path):
     parts = os.path.abspath(model_path).split(os.sep)
     if 'assets_raw' in parts:
         i = parts.index('assets_raw')
-        return os.path.join(*parts[:i], 'assets_png')
+        head = parts[:i]
+        if head and head[0].endswith(':'):  # a drive letter without its slash makes the path drive-relative
+            head[0] += os.sep
+        return os.path.join(*(head + ['assets_png']))
     return 'assets_png'
 
 

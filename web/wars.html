@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>立體模型大作戰 · 全民都爽快</title>
+<style>
+:root { --bg:#1d2024; --panel:rgba(29,32,36,.92); --line:#353b44; --text:#e6e9ee; --dim:#98a3b3; --accent:#ffb347; --red:#ff5a4e; --blue:#4ea3ff; --green:#5ad17a; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text); font:13px/1.45 system-ui,"Microsoft YaHei","PingFang SC",sans-serif; user-select:none; }
+#view { position:fixed; inset:0; width:100%; height:100%; display:block; }
+
+/* top control bar */
+#bar { position:fixed; top:0; left:0; right:0; display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:6px 12px; background:var(--panel); border-bottom:1px solid var(--line); z-index:10; }
+#bar h1 { font-size:15px; margin:0 6px 0 0; white-space:nowrap; }
+#bar a { color:var(--dim); font-size:12px; font-weight:400; text-decoration:none; margin-left:8px; }
+#bar a:hover { color:var(--text); }
+#bar label { color:var(--dim); display:inline-flex; align-items:center; gap:4px; }
+select, button, input { font:inherit; color:var(--text); background:#15171a; border:1px solid var(--line); border-radius:4px; padding:3px 8px; cursor:pointer; }
+button:hover { border-color:var(--accent); }
+button.primary { background:var(--accent); color:#1d2024; border-color:var(--accent); font-weight:600; }
+
+/* in-game HUD: the game's own chips on a 480 x 272 canvas (wars/hud.js), in the PSP's shape between the two bars */
+#hud { display:none; position:fixed; inset:44px 0 30px 0; pointer-events:none; z-index:4; }
+#hud.on { display:block; }
+#hudc { position:absolute; }
+#extra { position:absolute; left:12px; bottom:8px; font-size:12px; color:rgba(230,233,238,.62); font-variant-numeric:tabular-nums; text-shadow:0 1px 2px #000; white-space:nowrap; }
+
+/* enemy life bars: a light-blue strip over an enemy that has just lost life */
+#ebars { position:fixed; inset:0; pointer-events:none; z-index:3; overflow:hidden; }
+.ebar { display:none; position:absolute; left:0; top:0; height:6px; background:rgba(8,14,22,.7); border-radius:1px; }
+.ebar i { display:block; height:100%; background:rgb(64,192,255); border-radius:1px; }
+
+/* target lock markers: the chip is set from wars/main.js */
+#targets { position:fixed; inset:0; pointer-events:none; z-index:3; overflow:hidden; }
+/* the game's own crosshair chip (menuchip06), one PSP pixel = --ret / 32 */
+.tgt { --r:var(--ret, 32px); display:none; position:fixed; left:0; top:0; width:var(--r); height:var(--r); margin:calc(var(--r) / -2) 0 0 calc(var(--r) / -2); background:center/contain no-repeat; image-rendering:pixelated; }
+.tgt.main { filter:drop-shadow(0 0 3px var(--red)) saturate(1.4); }
+
+/* banners, notice, screen fade & hit flash */
+#notice { display:none; position:fixed; left:50%; top:58px; transform:translateX(-50%); padding:4px 14px; border-radius:14px; background:rgba(20,24,30,.86); border:1px solid var(--accent); color:var(--accent); font-weight:700; font-size:13px; letter-spacing:.5px; pointer-events:none; z-index:6; text-shadow:0 1px 2px #000; }
+#banner { display:none; position:fixed; left:50%; top:40%; transform:translate(-50%,-50%); text-align:center; pointer-events:none; z-index:6; padding:12px 28px; background:rgba(14,17,22,.78); border:1px solid rgba(255,179,71,.55); border-radius:8px; box-shadow:0 8px 30px rgba(0,0,0,.55); }
+#banner-title { font-size:28px; font-weight:800; color:var(--accent); letter-spacing:1.5px; text-shadow:0 2px 6px #000; }
+#banner-sub { font-size:13px; color:var(--text); margin-top:4px; }
+#fade { position:fixed; inset:0; background:#000; opacity:0; pointer-events:none; z-index:7; }
+#hitfx { position:fixed; inset:0; opacity:0; pointer-events:none; z-index:5; box-shadow:inset 0 0 90px 28px rgba(255,48,40,.72); }
+
+/* title & result overlays */
+.overlay { display:none; position:fixed; inset:44px 0 30px 0; align-items:center; justify-content:center; z-index:8; pointer-events:none; }
+.overlay.on { display:flex; }
+.card { pointer-events:auto; width:min(460px, 92vw); background:rgba(20,23,28,.92); border:1px solid var(--line); border-radius:10px; padding:20px 22px; box-shadow:0 16px 48px rgba(0,0,0,.6); }
+.card h2 { margin:0 0 2px; font-size:22px; color:var(--accent); }
+.card .sub { margin:0 0 14px; color:var(--dim); font-size:12px; }
+.opt-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:10px 0; }
+.opt-row > span { color:var(--dim); font-size:12px; }
+.pills { display:flex; gap:6px; flex-wrap:wrap; }
+.pills button.on { background:var(--accent); color:#1d2024; border-color:var(--accent); font-weight:600; }
+#title-best { margin:14px 0 10px; padding:10px 12px; background:rgba(0,0,0,.35); border:1px solid var(--line); border-radius:6px; display:flex; flex-direction:column; gap:4px; font-size:12px; }
+#title-best > div { display:flex; justify-content:space-between; }
+#title-best b { color:var(--dim); font-weight:500; }
+#title-award, #res-award { margin:8px 0; padding:6px 10px; border-radius:6px; background:rgba(255,179,71,.16); border:1px solid var(--accent); color:var(--accent); font-size:12px; font-weight:600; text-align:center; }
+.cta-row { display:flex; gap:10px; margin-top:16px; }
+.cta-row button { flex:1; padding:8px 12px; font-size:14px; }
+
+.res-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin:12px 0; }
+.res-cell { background:rgba(0,0,0,.35); border:1px solid var(--line); border-radius:6px; padding:8px; text-align:center; }
+.res-cell small { display:block; font-size:11px; color:var(--dim); }
+.res-cell b { display:block; font-size:16px; margin-top:2px; font-variant-numeric:tabular-nums; }
+#res-score { color:var(--accent); font-size:20px; }
+.board { width:100%; border-collapse:collapse; margin-top:10px; font-size:12px; font-variant-numeric:tabular-nums; }
+.board th, .board td { padding:4px 6px; border-bottom:1px solid rgba(255,255,255,.08); text-align:right; }
+.board th:first-child, .board td:first-child { text-align:left; color:var(--dim); }
+.board tr.new td { color:var(--accent); font-weight:700; background:rgba(255,179,71,.12); }
+
+/* help, debug, notes, boot */
+#help { position:fixed; left:0; right:0; bottom:0; padding:5px 12px; background:var(--panel); border-top:1px solid var(--line); color:var(--dim); font-size:12px; z-index:10; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#help b { color:var(--text); font-weight:600; }
+#debug { display:none; position:fixed; left:14px; bottom:38px; z-index:9; padding:6px 8px; background:rgba(0,0,0,.78); color:#9fe0a0; font:12px/1.35 Consolas,monospace; white-space:pre; border-radius:4px; }
+#notes { display:none; position:fixed; top:44px; right:0; bottom:28px; width:min(560px, 94vw); padding:12px 16px; overflow:auto; background:var(--panel); border-left:1px solid var(--line); z-index:12; user-select:text; }
+#notes.on { display:block; }
+#notes .head { display:flex; align-items:center; justify-content:space-between; }
+#notes h2 { font-size:15px; margin:4px 0 8px; }
+#notes h3 { font-size:13px; margin:12px 0 4px; color:var(--accent); }
+#notes li { margin:3px 0; }
+#notes p { margin:6px 0; }
+#boot { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:var(--bg); z-index:20; }
+#boot h2 { margin:0 0 8px; font-size:22px; }
+#boot p { color:var(--dim); margin:4px 0; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="bar">
+  <h1>立體模型大作戰 <a href="./index.html">← 资产预览</a></h1>
+  <label>场地 <select id="field"><option value="-1">随机</option><option value="0">0</option><option value="1">1</option><option value="2">2</option></select></label>
+  <label>难度 <select id="diff"><option value="0">普通</option><option value="1">困难</option></select></label>
+  <button id="start" class="primary">开始（Enter）</button>
+  <button id="pause">暂停（P）</button>
+  <button id="cam">镜头：跟随（C）</button>
+  <button id="mute">声音：开（M）</button>
+  <button id="note">数据说明</button>
+</div>
+
+<div id="targets"></div>
+<div id="ebars"></div>
+
+<div id="hud"><canvas id="hudc"></canvas><div id="extra"></div></div>
+
+<div id="notice"></div>
+<div id="banner"><div id="banner-title"></div><div id="banner-sub"></div></div>
+<div id="hitfx"></div>
+<div id="fade"></div>
+
+<div id="title-panel" class="overlay">
+  <div class="card">
+    <h2>立體模型大作戰</h2>
+    <p class="sub">Refreshing! Diorama Tactics · PSP UCAS40290 逆向网页版</p>
+    <div class="opt-row">
+      <span>难度</span>
+      <div class="pills">
+        <button data-diff="0" class="on">普通（生命 20）</button>
+        <button data-diff="1">困难（生命 10）</button>
+      </div>
+    </div>
+    <div class="opt-row">
+      <span>场地</span>
+      <div class="pills">
+        <button data-field="-1" class="on">随机</button>
+        <button data-field="0">场地 0</button>
+        <button data-field="1">场地 1</button>
+        <button data-field="2">场地 2</button>
+      </div>
+    </div>
+    <div id="title-best"></div>
+    <div id="title-award" style="display:none">已达成奖章（元帥以上）</div>
+    <div class="cta-row"><button id="title-go" class="primary">开始作战（Enter / J）</button></div>
+  </div>
+</div>
+
+<div id="result-panel" class="overlay">
+  <div class="card">
+    <h2>作战结算</h2>
+    <p class="sub" id="res-mode">NORMAL</p>
+    <div class="res-grid">
+      <div class="res-cell"><small>得分</small><b id="res-score">0</b></div>
+      <div class="res-cell"><small>军衔</small><b id="res-rank">二等兵</b></div>
+      <div class="res-cell"><small>评价</small><b id="res-grade">E (5)</b></div>
+      <div class="res-cell"><small>击破</small><b id="res-kills">0</b></div>
+      <div class="res-cell"><small>时间</small><b id="res-time">00:00</b></div>
+      <div class="res-cell"><small>金币</small><b id="res-coins">0</b></div>
+    </div>
+    <div id="res-award" style="display:none">首次达到元帥以上，获得奖章！</div>
+    <table class="board">
+      <thead><tr><th>排名</th><th>得分</th><th>军衔</th><th>评价</th></tr></thead>
+      <tbody id="res-board"></tbody>
+    </table>
+    <div class="cta-row">
+      <button id="res-retry" class="primary">再来一局（J / Enter）</button>
+      <button id="res-title">返回标题（K / X）</button>
+    </div>
+  </div>
+</div>
+
+<div id="help">
+  <b>WASD / 方向键</b> 移动　<b>Shift</b> L 侧移锁朝向　<b>J / Z</b> ○ 机枪・机器人攻击　<b>K / X</b> □ 火箭筒　<b>U</b> △ 手榴弹（长按蓄力）　<b>I / V</b> × 地雷　<b>P</b> 暂停　<b>C</b> 镜头　<b>M</b> 静音　<b>`</b> 调试
+</div>
+<pre id="debug"></pre>
+
+<aside id="notes">
+  <div class="head"><h2>数据说明</h2><button id="notes-close">关闭</button></div>
+  <p>模型、动作、贴图、音效均由 <code>tools/wars_data.py</code> 从游戏本体导出到 <code>web/data/</code>、<code>assets_png/</code>、<code>audio/</code>，参数取自 <code>data/wars/*.csv</code>。下面按来源分为四组。</p>
+
+  <h3>有文件依据</h3>
+  <ul>
+    <li>场地与高度图：3 张场地模型（<code>field_00_00</code>…<code>field_02_00</code>）+ 方桌（<code>BG</code>）+ 高度图（<code>field_0N.hmp</code>：高度、属性、法线）+ 每图 6 组刷怪点。模型厘米单位 ÷ 100 即游戏单位（484 采样点全部对齐）。</li>
+    <li>参数表（14 张 CSV）：<code>game / player / bullet / item / medal / rank / grade / field / camera / light / enemy_level / enemy_info / enemy_param / enemy_param_hard</code>。其中生命为普通 20 / 困难 10、危险判定生命 5 / 3、移动速度走 3 / 跑 4 / 机器人 4（单位/秒）、镜头坐标 (0, −15, 15) 与横画角 40 / 43.5 / 15、14:00 日照参数等均直接读表。</li>
+    <li>模型与动作：6 套按军衔切换的玩家外观（<code>PC_00</code>…<code>PC_05</code>，18 段动作）、机枪 / 火箭筒模型（<code>PC_obj_00 / 01</code>，枪口定位点 <code>effect00 / efect00</code>）、降落伞（<code>para_open / para_close</code>）、全套敌人 / 道具 / 5 种机器人（<code>robot_00</code>…<code>04</code>）与 C-130 运输机。</li>
+    <li>音频与操作图：73 条音频表（<code>0x089b21e8</code>）与 3 首 BGM（<code>bgm06 / bgm06_ex / bgm_result_g</code>）已转为 OGG；操作图 <code>operate01</code> 标明 L 平移、R / ○ 机枪、□ 火箭筒、△ 手榴弹、× 地雷。</li>
+    <li>HUD 芯片贴图：<code>data/wars/menu/</code> 的 <code>menuchip00</code>–<code>19</code> 与 <code>update</code>：心形与生命条（00）、白色数字（01）、GUN / MINE / BOM / BAZ 武器栏（02）、橙色填充条（03）、带星的数字（05，只取星）、锁敌十字准星（06）、19 阶臂章与军衔名及“階級晉升！！”（07）、12 条解锁通知（08）、BATTERY 电量条（09）、机器人栏 MISSILE / BAZ ×6（10）与 PUNCH（19）、增援提示（11）、獲救条与 Thank you!!（16）、Score / Best 数字（17）、白色獲救条（18）、更新中 ▶（update）；纸片人头上的气泡是 <code>hukidashi_help</code>，机甲头顶是 <code>get_on</code>。网页版取繁体中文归档 <code>012_game.xb10</code> 的图，照模拟器实拍帧量出的位置 1:1 贴在 480×272 上；实拍帧来自英文版，所以文字内容以繁中芯片为准，位置与配色照实拍。</li>
+  </ul>
+
+  <h3>从 wars.ovl / EBOOT 的代码里确认的</h3>
+  <ul>
+    <li>场景状态机（<code>0896b788 / 0896b920 / 0896bd08 / 0896bfe0 / 0896c440 / 0896c568</code>）：标题（选难度、场地或随机 <code>rand % 3</code>、选特殊飞行敌概率）→ 开场（第 0 帧布置刷怪组 0、解禁手榴弹 Lv1、30 帧淡入、播 <code>bgm06</code> 与警报 0x11；第 30 帧激活玩家并响 0x13；第 45 帧切战斗）→ 战斗 → 游戏结束（第 0 帧镜头收窄到 15、停 BGM；第 60 帧响 0x42 与 GAME OVER；第 90 帧 60 帧淡出；第 165 帧进结算）→ 结算（播 <code>bgm_result_g</code>、严格大于插入前 5 名、首次达元帥以上置唯一奖章标志并响 0x45、○ 重开 / × 回标题）。</li>
+    <li>军衔按<b>分数</b>判定（<code>fcn.0899ef58</code>，19 阶 0..18，表头虽写“撃破数”但代码读的是分数 <code>ST+0x48</code>）：升阶更新外观 <code>PCID</code> 与子弹威力 <code>power</code>，解锁该区间内的武器 / 等级（0 手榴弹 1、1 地雷 1、2 火箭筒 1、3 机枪 2、4 手榴弹 2、5 地雷 2、6 火箭筒 2、7 弹药无限），期间无伤在脚下生成 +1 上限道具（满阶全程无伤生成 +3 上限），<code>power &gt; 0</code>（少尉起）开启特殊飞行敌，响 0x41；评价按分数与难度查 <code>grade.csv</code>（<code>fcn.0899f0e8</code>）。<code>medal.csv</code> 在本 overlay 中为死数据。</li>
+    <li>敌人等级与刷怪（<code>fcn.0896bfe0 / 08977258 / 089890f8 / 08989d10</code>）：敌人等级按<b>击破数</b>分档（<code>enemy_level</code>），攻击力阶段按分数 12 万 / 15 万提升；每帧在 1 ≤ 存活计入敌人 &lt; 30 时按方位桶选最密方向补刷，31% 概率把该组车辆永久替换为蜘蛛 / 蜜蜂浪潮；特殊飞行敌 90–150 秒循环。</li>
+    <li>玩家移动、开场空降、锁敌与武器（<code>fcn.089971d0..0899e380</code>）：地形查 <code>.hmp</code>（属性 0/23 禁行，步兵检测 ±0.3 四角，4 号机器人扩到 r=1..9）；开场 1–42 帧每帧降 1/3、第 30 帧开伞（0x12）、43–87 帧降 1/15、87 帧落地收伞；机枪 6 m 记忆锁定（未冒头的隐躲机枪不算目标，<code>obj+0x0f == 0</code>）、15° 贴地修正、2 s 连射换弹；火箭筒按抛物线解仰角并给 0.2 s 无敌；手榴弹 Lv2 蓄力 3–5 颗扇形抛掷；地雷 Lv2 移动中可边跑边放；受击分小/大伤害与击飞，非危险血量遭致命伤保底留 1 血；濒死提示音 0x25 随闪烁相位过 0.5 触发单次播放（周期 15–60 帧）；地雷布下 2 s 后待机（寿命 30 s），敌人或玩家自己踩上都会引爆（<code>fcn.08971b10</code>）。</li>
+    <li>道具、救援士兵、机器人与运输机（<code>fcn.089a01c0..089adac8 / 0896c930</code>）：敌人掉落查 <code>enemy_param</code> 的四格 [道具 id, %]，一次掷骰依次累加判定；药箱受军衔上限限制（大 &lt; 15、小 &lt; 17，场上至多一个，骑乘时不掉），弹药箱只在已解锁、未满且非无限弹药时掉落，召过运输机前非药箱类权重 ×3/4；道具状态机（<code>fcn.089a19d8 / 089a1b48</code>）：请求同状态或延迟未到只累加帧数，延迟 1 在下一帧切换；拾取（<code>fcn.089a1618</code>）跳过已拾取 / 已破坏的道具；+1 / +3 上限道具等专用动作播完才加上限（<code>fcn.0899d6d0</code>）；破坏目标爆出救援士兵，集满 20（每次 +10、上限 50）召唤 C-130 空投两台机器人（平时 0 / 1 号，最高军衔 3 / 2 号，第 42 / 60 帧投放，落地前按离地高度放大），落地后头顶 <code>get_on</code> 的 IN ▼ 提示按 30 帧三角波浮动（<code>fcn.089a5d88</code>）；搭机器人回 5 血、持续 30 秒、镜头拉宽到 43.5，期间不受任何伤害，按机型发射跟踪导弹 / 扇形火箭 / 胡萝卜弹或铁拳冲刺，结束有 30 帧无敌。每次救援置位 <code>GW+0x341</code>、召唤运输机置位 <code>scene+0x9d</code>，是给 HUD 用的标志（HUD 函数未读，网页版据此让獲救条闪白并贴 Thank you!!，召唤运输机时另给一条文字提示）。</li>
+    <li>光照与镜头（EBOOT <code>088910bc</code> / <code>089757d8</code>）：14:00 太阳方向 (−0.4879, +0.8296, +0.2714) 逐顶点光照、无伽马校正；镜头固定 (0, 15, 15) 纯平移与 0.15 遊び領域（高宽比 0.5625 × √2）。</li>
+    <li>武器挂接（EBOOT <code>fcn.088561dc / 088596d0 / 0885a2a0</code>）：名字带 “9” 的武器节点绑定到同名前缀的手骨，世界矩阵 = 武器静止世界 × 手骨静止世界⁻¹ × 手骨当前，也就是始终贴在手骨上；网页版做成手骨的子节点加绑定姿势逆矩阵，枪口离手 0.53 m 且运动中不变。</li>
+  </ul>
+
+  <h3>我补的规则（未读到或为网页适配的部分）</h3>
+  <ul>
+    <li>空降期间免伤：反编译确认原版 <code>fcn.0899dec8</code> 在空降（状态 1）时没有免伤保护，容易出现半空被打的毛刺；网页版在 <code>hitTest / takeHit</code> 额外加了 <code>state === 1</code> 免伤。</li>
+    <li>补刷提示音节流：原版 <code>fcn.08977258</code> 在 1 ≤ 存活 &lt; 30 时每帧调用补刷并响 0x26；网页版在未刷出敌人时不通知方向，并对 0x26 加了 2 秒冷却防叠音。</li>
+    <li>键位与存盘：键盘映射（WASD / Shift / J K U I / Enter / P / C / M / `）；前 5 名记录与奖章标志存在浏览器 <code>localStorage</code>；重开时清空世界再布置刷怪组 0（原版逐对象调虚表 +0x28 复位，未细读每类子对象）。</li>
+    <li>2D HUD（<code>wars/hud.js</code>）：照实拍帧放的有生命条、獲救条、更新中 ▶（原版常驻）、Score / Best、右上角的臂章 + “Lv. n”（n = 军衔阶数，开局 1，第一次升阶变 2；臂章旁的“Lv.”字样原版有自己的字模、没找到，用系统字体写）、BOM / GUN / MINE 武器栏（数量右缘在栏内 52 像素处）与昇格横幅。其余是我定的：血条的分段刻度，心形与星形用色相旋转改成红 / 橙，Score / Best 标签的着色，分数跳字（每帧追上差距的 1/8），Thank you!! 贴在獲救条下方 50 帧（前 8 帧獲救条闪白），有待救士兵时獲救条闪动，BAZ 武器栏的位置（实拍里没见过），武器栏标题的配色（GUN 粉、MINE 青、BOM 绿照实拍，BAZ 按芯片原图取粉紫），BATTERY 电量条的位置，机器人武器栏与机型的对应（4 号 PUNCH、0 / 3 号 MISSILE、1 / 2 号 BAZ ×6），增援提示贴在画面上方居中，一次升多阶时解锁通知多于两条就把横幅整体上移，解锁事件对应 <code>menuchip08</code> 的哪一行（按顺序与含义：0–6 号解锁 = 0–6 行，弹药无限 = 9 行，攻擊力UP = 8 行，+1 / +3 上限 = 10 / 11 行），敌血条出现的时机（掉血后 90 帧或被机枪锁定中，贴在模型顶上；样子照实拍的浅蓝短条），破纪录时 Best 闪动，左下角的击破 / 敌 Lv / 时间 / 下一阶分数小字，纸片人头上的 HELP 气泡只给离玩家最近的 3 个（实拍里纸片人旁没看到大气泡），以及页面文字里的军衔名改用繁中芯片上的写法（下士 / 中士 / 上士…；参数表里是日文的 伍長 / 軍曹 / 曹長）。标题与结算界面仍是 HTML。</li>
+    <li>画面与手感细节：12 个锁敌准星；受击红边闪光（<code>sceneFx</code>）、受击明暗染色、落地黑圆阴影、方桌 <code>floor_bake</code> UV 与透明叠加、横画角按窗口换算、背景色、步兵贴体滑行、武器按动作显隐、机枪/火箭/榴弹/机器人发射微偏移、瞄准眼高 0.9、铁拳 60° 判定锥与音效 0x30、胡萝卜导弹共用 <code>robot_missile_ninjin</code> 模型、独立随机种子 <code>0x5eed</code>、以及游戏结束/离开结算时手动停播 BGM。</li>
+    <li>骑乘：机器人动作段（wait / run / attack）的切换时机、士兵的座位点 <code>pc_position</code> 与朝向、机器人发射点高度 0.8、IN ▼ 提示的大小与高度都是我定的；0 / 2 / 3 号机器人模型没有 attack 动作段，开火时不换动作。</li>
+  </ul>
+
+  <h3>还没做</h3>
+  <ul>
+    <li>标题排行榜贴片 / 结算的数字字体与排版（仍是 HTML 表格和卡片）；HUD 里没用到的芯片（<code>menuchip04</code> 的备用武器栏、<code>menuchip05</code> 的青色数字与“機械破”、<code>menuchip12</code> 的 WARNING、<code>menuchip13</code>–<code>15</code> 的白块 / 图标 / 白条、<code>haikei00</code>、濒红 <code>eff_neardeath</code>）；原版各提示逐帧的出现时序与音效对应（只对齐了位置和内容）。</li>
+    <li><code>bgm06_ex</code>（原版代码未见调用）、暂停内嵌菜单与“How to Play”说明页、环境雾与夜间街灯（14:00 本来关闭）、以及 <code>medal.csv</code>（原版为未启用死数据）。</li>
+    <li>未追溯的细节：机器人能否被子弹打中（虚表 +0x2c = <code>089a6348</code> 未反编译，网页版设为不可击中）、救援士兵气泡提示的粒子发射器、金币爆发的第二个随机数发生器与机枪 / 手榴弹散布的种子（网页版自定）。</li>
+  </ul>
+</aside>
+
+<div id="boot"><div><h2>立體模型大作戰 · 全民都爽快</h2><p id="status">加载数据…</p><p id="boothint">首次要加载模型、贴图和音效表，请稍候</p></div></div>
+<script>
+  if (location.protocol === 'file:') {
+    document.getElementById('status').textContent = '这个文件不能直接双击打开';
+    document.getElementById('boothint').innerHTML = '浏览器不允许 file:// 地址的网页加载脚本模块和数据。先双击工作区根目录的 <b>start_preview.cmd</b>（弹出的窗口保持打开），再点这里：<a href="http://127.0.0.1:8765/web/wars.html">http://127.0.0.1:8765/web/wars.html</a>';
+  }
+</script>
+<script type="module" src="./wars/main.js"></script>
+</body>
+</html>

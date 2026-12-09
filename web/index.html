@@ -11,8 +11,8 @@ html, body { height:100%; margin:0; background:var(--bg); color:var(--text); fon
 body { display:flex; flex-direction:column; }
 h1 { font-size:15px; margin:0 14px 0 0; white-space:nowrap; }
 h1 small { color:var(--dim); font-weight:400; }
-#play { padding:4px 10px; border:1px solid var(--accent); border-radius:12px; color:var(--accent); text-decoration:none; font-weight:600; white-space:nowrap; }
-#play:hover { background:var(--accent); color:#1d2024; }
+#play, .play-link { padding:4px 10px; border:1px solid var(--accent); border-radius:12px; color:var(--accent); text-decoration:none; font-weight:600; white-space:nowrap; }
+#play:hover, .play-link:hover { background:var(--accent); color:#1d2024; }
 header { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; padding:8px 12px; background:var(--panel); border-bottom:1px solid var(--line); }
 .tabs { display:flex; flex-wrap:wrap; gap:4px; }
 .tab { padding:4px 10px; border:1px solid var(--line); border-radius:12px; background:transparent; color:var(--dim); cursor:pointer; font:inherit; white-space:nowrap; }
@@ -89,6 +89,7 @@ pre.pad { font:12px/1.45 Consolas,"Microsoft YaHei",monospace; white-space:pre-w
 <header>
   <h1>全民都爽快 <small>逆向资产预览</small></h1>
   <a id="play" href="./boxing.html" title="可玩的拳击页面（three.js）">▶ 拳击（可玩）</a>
+  <a class="play-link" href="./wars.html" title="立體模型大作戰（three.js，持续建设中）">▶ 立體模型大作戰</a>
   <div class="tabs" id="kinds"></div>
   <div class="tabs" id="games"></div>
   <input type="search" id="q" placeholder="搜索名字或路径">
