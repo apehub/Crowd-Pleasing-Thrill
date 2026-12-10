@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>爽快痛快！蔬菜斬呀斬 · 全民都爽快</title>
+<style>
+:root { --bg:#1d2024; --panel:rgba(29,32,36,.92); --line:#353b44; --text:#e6e9ee; --dim:#98a3b3; --accent:#ffb347; --red:#ff5a4e; --blue:#4ea3ff; --green:#5ad17a; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text); font:13px/1.45 system-ui,"Microsoft YaHei","PingFang SC",sans-serif; user-select:none; }
+#view { position:fixed; inset:0; width:100%; height:100%; display:block; }
+
+/* top control bar */
+#bar { position:fixed; top:0; left:0; right:0; display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:6px 12px; background:var(--panel); border-bottom:1px solid var(--line); z-index:10; }
+#bar h1 { font-size:15px; margin:0 6px 0 0; white-space:nowrap; }
+#bar a { color:var(--dim); font-size:12px; font-weight:400; text-decoration:none; margin-left:8px; }
+#bar a:hover { color:var(--text); }
+button, input { font:inherit; color:var(--text); background:#15171a; border:1px solid var(--line); border-radius:4px; padding:3px 8px; cursor:pointer; }
+button:hover { border-color:var(--accent); }
+button.primary { background:var(--accent); color:#1d2024; border-color:var(--accent); font-weight:600; }
+
+/* in-game HUD: the game's own chips on a 480 x 272 canvas (slash/hud.js), in the PSP's shape between the two bars */
+#hud { display:none; position:fixed; inset:44px 0 30px 0; pointer-events:none; z-index:4; }
+#hud.on { display:block; }
+#hudc { position:absolute; image-rendering:pixelated; }
+#extra { position:absolute; left:50%; top:64px; transform:translateX(-50%); font-size:12px; color:rgba(230,233,238,.62); font-variant-numeric:tabular-nums; text-shadow:0 1px 2px #000; white-space:nowrap; }   /* under the giant's gauge */
+
+/* banners, notice, screen fade & hit flash */
+#notice { display:none; position:fixed; left:50%; top:58px; transform:translateX(-50%); padding:4px 14px; border-radius:14px; background:rgba(20,24,30,.86); border:1px solid var(--accent); color:var(--accent); font-weight:700; font-size:13px; letter-spacing:.5px; pointer-events:none; z-index:6; text-shadow:0 1px 2px #000; }
+#banner { display:none; position:fixed; left:50%; top:40%; transform:translate(-50%,-50%); text-align:center; pointer-events:none; z-index:6; padding:12px 28px; background:rgba(14,17,22,.78); border:1px solid rgba(255,179,71,.55); border-radius:8px; box-shadow:0 8px 30px rgba(0,0,0,.55); }
+#banner-title { font-size:28px; font-weight:800; color:var(--accent); letter-spacing:1.5px; text-shadow:0 2px 6px #000; }
+#banner-sub { font-size:13px; color:var(--text); margin-top:4px; }
+#fade { position:fixed; inset:0; background:#000; opacity:0; pointer-events:none; z-index:7; }
+#hitfx { position:fixed; inset:0; opacity:0; pointer-events:none; z-index:5; box-shadow:inset 0 0 90px 28px rgba(255,48,40,.72); }
+
+/* title & result overlays */
+.overlay { display:none; position:fixed; inset:44px 0 30px 0; align-items:center; justify-content:center; z-index:8; pointer-events:none; }
+.overlay.on { display:flex; }
+.card { pointer-events:auto; width:min(460px, 92vw); background:rgba(20,23,28,.92); border:1px solid var(--line); border-radius:10px; padding:20px 22px; box-shadow:0 16px 48px rgba(0,0,0,.6); }
+.card h2 { margin:0 0 2px; font-size:22px; color:var(--accent); }
+.card .sub { margin:0 0 14px; color:var(--dim); font-size:12px; }
+.keys { margin:0 0 6px; padding:9px 12px; background:rgba(0,0,0,.35); border:1px solid var(--line); border-radius:6px; color:var(--dim); font-size:12px; }
+.keys b { color:var(--text); font-weight:600; }
+.keys span { display:inline-block; margin:2px 14px 2px 0; white-space:nowrap; }
+#title-best { margin:12px 0 10px; padding:10px 12px; background:rgba(0,0,0,.35); border:1px solid var(--line); border-radius:6px; display:flex; flex-direction:column; gap:4px; font-size:12px; }
+#title-best > div { display:flex; justify-content:space-between; }
+#title-best b { color:var(--dim); font-weight:500; }
+.cta-row { display:flex; gap:10px; margin-top:16px; }
+.cta-row button { flex:1; padding:8px 12px; font-size:14px; }
+
+.res-grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin:12px 0; }
+.res-cell { background:rgba(0,0,0,.35); border:1px solid var(--line); border-radius:6px; padding:8px; text-align:center; }
+.res-cell small { display:block; font-size:11px; color:var(--dim); }
+.res-cell b { display:block; font-size:16px; margin-top:2px; font-variant-numeric:tabular-nums; }
+#res-score { color:var(--accent); font-size:20px; }
+.board { width:100%; border-collapse:collapse; margin-top:10px; font-size:12px; font-variant-numeric:tabular-nums; }
+.board th, .board td { padding:4px 6px; border-bottom:1px solid rgba(255,255,255,.08); text-align:right; }
+.board th:first-child, .board td:first-child { text-align:left; color:var(--dim); }
+.board tr.new td { color:var(--accent); font-weight:700; background:rgba(255,179,71,.12); }
+
+/* help, debug, notes, boot */
+#help { position:fixed; left:0; right:0; bottom:0; padding:5px 12px; background:var(--panel); border-top:1px solid var(--line); color:var(--dim); font-size:12px; z-index:10; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#help b { color:var(--text); font-weight:600; }
+#debug { display:none; position:fixed; left:14px; bottom:38px; z-index:9; padding:6px 8px; background:rgba(0,0,0,.78); color:#9fe0a0; font:12px/1.35 Consolas,monospace; white-space:pre; border-radius:4px; }
+#notes { display:none; position:fixed; top:44px; right:0; bottom:28px; width:min(560px, 94vw); padding:12px 16px; overflow:auto; background:var(--panel); border-left:1px solid var(--line); z-index:12; user-select:text; }
+#notes.on { display:block; }
+#notes .head { display:flex; align-items:center; justify-content:space-between; }
+#notes h2 { font-size:15px; margin:4px 0 8px; }
+#notes h3 { font-size:13px; margin:12px 0 4px; color:var(--accent); }
+#notes li { margin:3px 0; }
+#notes p { margin:6px 0; }
+#boot { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:var(--bg); z-index:20; }
+#boot h2 { margin:0 0 8px; font-size:22px; }
+#boot p { color:var(--dim); margin:4px 0; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="bar">
+  <h1>爽快痛快！蔬菜斬呀斬 <a href="./index.html">← 资产预览</a></h1>
+  <button id="start" class="primary">开始（Enter）</button>
+  <button id="pause">暂停（P）</button>
+  <button id="cam">镜头：跟随（C）</button>
+  <button id="mute">声音：开（M）</button>
+  <button id="note">数据说明</button>
+</div>
+
+<div id="hud"><canvas id="hudc"></canvas><div id="extra"></div></div>
+
+<div id="notice"></div>
+<div id="banner"><div id="banner-title"></div><div id="banner-sub"></div></div>
+<div id="hitfx"></div>
+<div id="fade"></div>
+
+<div id="title-panel" class="overlay">
+  <div class="card">
+    <h2>爽快痛快！蔬菜斬呀斬</h2>
+    <p class="sub">Refreshing! Vegetable Slash · PSP UCAS40290 逆向网页版</p>
+    <p class="keys">
+      <span><b>WASD / 方向键</b> 移动</span><span><b>J / Z</b> ○ 斩（按住连斩）</span><span><b>Q / E</b> L / R 转镜头</span>
+      <span><b>K / X</b> × 倒地时放弃</span><span><b>P</b> 暂停</span><span><b>C</b> 自由镜头</span><span><b>M</b> 静音</span><span><b>`</b> 调试</span>
+    </p>
+    <p class="sub">蔬菜从料理台的四个角涌来。三段连斩：第三段要在右上「連撃」下方的小条亮绿时按 ○ 才接得上，连段会一直涨（技术输入 / 暴発防止）。打倒巨大蔬菜后会进入「大量発生」。</p>
+    <div id="title-best"></div>
+    <div class="cta-row"><button id="title-go" class="primary">开始（Enter / J）</button></div>
+  </div>
+</div>
+
+<div id="result-panel" class="overlay">
+  <div class="card">
+    <h2>结算</h2>
+    <p class="sub">打倒的蔬菜总数是这一局的成绩；奖杯按每一种蔬菜分别累计（存档里的 + 本局的）：銅 1000 / 銀 5000 / 金 10000。</p>
+    <div class="res-grid">
+      <div class="res-cell"><small>总击倒</small><b id="res-score">0</b></div>
+      <div class="res-cell"><small>最多连击</small><b id="res-combo">0</b></div>
+      <div class="res-cell"><small>奖杯</small><b id="res-trophy">—</b></div>
+      <div class="res-cell"><small>用时</small><b id="res-time">00:00</b></div>
+    </div>
+    <table class="board">
+      <thead><tr><th>排名</th><th>击倒</th><th>最多连击</th></tr></thead>
+      <tbody id="res-board"></tbody>
+    </table>
+    <div class="cta-row">
+      <button id="res-retry" class="primary">再来一局（J / Enter）</button>
+      <button id="res-title">返回标题（K / X）</button>
+    </div>
+  </div>
+</div>
+
+<div id="help">
+  <b>WASD / 方向键</b> 移动（相对画面，不随厨师朝向变）　<b>J / Z</b> ○ 斩（按住连斩；第三段看小条）　<b>K / X</b> × 倒地时放弃　<b>Q / E</b> 镜头左转 / 右转（L / R）　<b>P</b> 暂停　<b>C</b> 镜头　<b>M</b> 静音　<b>`</b> 调试
+</div>
+<pre id="debug"></pre>
+
+<aside id="notes">
+  <div class="head"><h2>数据说明</h2><button id="notes-close">关闭</button></div>
+  <p>模型、动作、贴图、音效均由 <code>tools/slash_data.py</code> 从游戏本体导出到 <code>web/data/</code>、<code>assets_png/</code>、<code>audio/</code>，参数取自 <code>data/slash/param/</code> 的三张 CSV。下面按来源分为四组；地址都是 slash.ovl 里的。</p>
+
+  <h3>有文件依据</h3>
+  <ul id="notes-files">
+    <li>模型与动作：<code>pc02_model</code>（厨师）、<code>enemy03…12_model_lv0</code>（蔬菜，03 这一个文件带着全部蔬菜动作）、<code>field_01</code>（料理台）、<code>weapon01…05</code>（包丁 / 長剣 / フォーク / フライパン / バット）、<code>item_h01</code> / <code>item_w01…05</code>。</li>
+    <li>参数：<code>param.csv</code>（两列数值：第 2 列是平时的值，第 3 列是「大量発生」进行中的值）、<code>levelup.csv</code>（每级需要的连击数）、<code>runspeed.csv</code>（跑速 0.154 / 帧）。</li>
+    <li>HUD 碎片：繁中档案 <code>12.xb10</code> 的 <code>inpane/*.png</code>——心形（整 / 半 / 空 / 白）、指標与連撃的框、BOSS 图标和它的血条框、「総計打倒」「最多連撃」「最佳」「更新！」「目標達成！」「連撃」、<code>gamebanner01</code> 里的 START GAME / GAME OVER、连打提示 <code>renda01/02</code> 与转盘 <code>renda_rd01</code>；数字字形（inpane02 的绿大 22px / 白大 23px / 蓝 16px / 绿 16px）。格子取自游戏里的碎片表（0x89a2180 起每项 20 字节：贴图页、u、v、宽、高；第 5 页 = inpane01，第 6 页 = inpane02），不是在 PNG 上量的。</li>
+    <li>声音：<code>sound/*.sgd</code> 转成 <code>audio/slash/</code> 下的 ogg；代码里按名字调用（如 <code>04_sword_s</code>、<code>04_combo_1</code>、<code>04_boss_die</code>），名字到文件的对应由 <code>tools/slash_data.py</code> 解析。BGM 是 <code>bgm04</code>。</li>
+  </ul>
+
+  <h3>从 slash.ovl 的代码里确认的</h3>
+  <ul id="notes-code">
+    <li>厨师的状态机（0x0897ddc8）：待机 0 / 跑 1 / 攻击 2 / 受击 3 / 撞墙 4 / 挑空 5 / 标题画面 6 / 结束 7。攻击的动作表 0x089a1210 每段记着首帧、命中帧、取消帧、SP 帧和拖尾开关；连段表 0x089a8188 给每种武器的三段。</li>
+    <li>连段：输入在取消帧之前按下先记住（buf），之后按下立刻接下一段（ok）；「技术输入」是第三段的规则——过了「暴発防止」帧、这一段斩到过菜、并且在窗口帧内按 ○，连段计数 +1；计数达到上限则是终结技（id + 1，音效 <code>04_critical_hit</code>）。上限每次升级 +1。</li>
+    <li>威力取自 param.csv 第 86–105 行（球棒第 178 行 = 999，一刀一个），按武器与是否技术输入选行；长剑第一、二段在代码里没有分支，用动作表的默认值 1（CSV 第 91/92 行的 2 没有被引用）。</li>
+    <li>命中判定：武器上 10 个定位点，半径 = 1.18 × 定位点的世界缩放 + 1.0（巨大蔬菜再 + 0.7）；一段里每棵菜只判一次；斩中时厨师停步 5 帧，之后 2 帧。</li>
+    <li>受击（0x08984028）：生命按半颗心计，初始 6（三颗），一共只有三个心位；普通敌人扣 1、巨大扣 2；之后 65 帧无敌，后退 0.4 / 0.8 每帧。被撞到料理台边进入「撞墙」：槽每帧 +1.2、按住 ○ 的每帧 −10，≤ −20 脱身（连按三帧），&gt; 50 或 120 帧后被挑空。平底锅第三段前 21 帧、球棒技术技第 6 帧起有霸体。</li>
+    <li>两条结束路线，都通到 0x0898ce50（GAME OVER 横幅，音乐停）：<b>被挑空</b>——厨师掉到台面以下 3.8（引擎的 y 向下）、动作跳到第 33 帧，动作一放完连击清零、直接结束，没有落地；这期间镜头一动不动，GAME OVER 出来后画面每帧暗一点、暗到 30% 为止；<b>最后一颗半心没了</b>——立刻进状态 7，受击动作照常放完（前 22 帧继续后退，第 22 帧两声效果音），放完出横幅。原游戏没有「倒地后爬起来」。横幅（0x08988358）停 61 帧，前 40 帧原大、后 20 帧放大到两倍；接着 30 + 60 帧的排行过场，再进结算。开局第 30 帧起 START GAME 横幅同样停 61 帧（开头 15 帧从两倍缩到原大）。菜在状态 5、7 里退场，不再生成。</li>
+    <li>蔬菜：从四个门（±11）进来——离厨师最近的那个门不用，在剩下三个里挑离目标点最近的（0x0896e2a8），走向目标点；每帧最多进来一棵。进入攻击距离（1.15，每级 +0.03）后按各自的相位和概率出手（普通动作 <code>mot_attack_13</code> 第 25–26 帧命中）；同时追人的数量有上限（1，每级 +0.2），超出的菜有三分之一站着发呆，厨师进到 1.0 以内且不在它正面（偏 0.7 弧度以上）时才醒来。离厨师不到 0.707 的菜每帧被推开 0.1。同时上场的数量上限 60（+5/级）。</li>
+    <li>巨大蔬菜：总击倒数到 100、300、500…时出现（场上最多 5 只），出现前有 60 帧的警告（其间不出普通的菜），警告结束后由下一次生成放出，不受数量上限限制；生命 30 + 10 × 档，20% 的个体不追人、20% 永远算在攻击距离内。它的血条是一个「显示用」的比例（+0x770），每帧最多落下 0.02，所以总比真实血量慢半拍。打倒它 → 「大量発生」开始（上限、速度、攻击概率换成第 3 列的数值，攻击者每 50 击倒 +1，最多 +3）。它的结束只有三条路（0x0896fd10 的三个调用点）：被击中、且距上一个区间分界已打倒 ≥ 70 棵（这个数在大量発生开始时不清零）；被击中时身上有登记好的升级（升级当场结算，然后结束）；连段结束时身上有登记好的升级。没有登记升级的连段结束时，大量発生继续。结束时门槛 +10（区间加算和这种加算合计最多 23 次）。</li>
+    <li>连段计数与奖杯：每斩中一次连段 +1，被厨师的收招动作（动作 id 16 / 17 / 8 / 26 / 27 / 37 / 38）打倒时再 +1。正常阶段每打倒 60 棵算一个区间，区间结束时下一个区间长 10 棵、「大量発生」的结束门槛也 +10（这一种加算合计最多 23 次）；在「大量発生」里结算过两次升级以后，区间改为短 10 棵。奖杯按每一种蔬菜分别累计（存档里的击倒数 + 本局的）：1000 銅、5000 銀、10000 金，拿到后排进一张队列（0x08990748），每个奖杯各有一段 215 帧的仪式、依次放，其间不出菜。</li>
+    <li>击倒进度（0x0896f2e0）：经验 = 1 + 连击加成（连击 10/25/50/100 以上 +0.2/0.3/0.4/0.5）；连击数达到下一级的要求时登记升级，连段结束或受击时结算（最高 30 级）；每 500 击倒重抽品种（3/4/5/7 种，概率 5/20/50/25%）；每 65（+5/级）击倒掉一个道具（武器按已解锁的等级抽，或心；心少于 1 颗时才进抽签），打倒巨大蔬菜时另有 50% 掉一颗心（每 100 击倒 −2%，最低 2%）。</li>
+    <li>升级的数值照代码的行为：<code>值 += 增量；若值 ≥ 上限 则值 = 上限</code>——所以攻击间隔 91 + 3 对上限 31，第一次升级后就是 31 并保持不变；页面照此实现，没有「修正」。</li>
+    <li>HUD 各项的位置（绘制函数 0x08989eb0 及它调用的几个，屏幕 480 × 272）：心形三个、间距 28，在 (4, 6)；指標框在 (3, 36)，框里的数字在 (7, 40)，是下一级要的连击数，超过 999（满级）时框不画；BOSS 警告图标在 (128, 8)，30 帧一闪；底部等级条从 (99, 252) 的 Lv 起，小格 10 × 16 从 x = 117 排开，格数 = 这一级要的连击数 + 3，连击数把格子填满，最后一格闪；撞墙时连打提示在 (208, 40)，两帧一换；右上从上到下：最多連撃 (395, 4)、它的数字从 x = 385 起、「更新！」(347, 4)、最佳 (427, 52)、存档里的纪录数字从 (409, 73)（没有纪录画三个「-」）、総計打倒 (406, 90)、击倒数五格从 (393, 111)；连击数（白大字）在 (78, 118)，后面跟「連撃」，连段结束后数字留着，到第 60 帧起每帧淡 8/255；登记升级后 60 帧内画「目標達成！」。连击数比上一个连段的最高值高时，「更新！」按 12 帧一闪。</li>
+    <li>排行（0x08988358，横幅结束时写入）：按最多连击排，连击相同比「下一级要的连击数 + 3」，再比击倒数；最多连击取的是「上一个连段结束时的最高值」（HUD + 0x94）。</li>
+    <li>操作（0x08987608）：摇杆的方向按镜头的朝向转动——「上」是远离镜头、「右」是画面的右，和厨师面朝哪边无关；跑动中每帧朝目标方向转 0.85。转镜头只有 L / R（每帧 0.05 弧度，状态 7 里不转），不按时朝向不变，没有「慢慢转回厨师背后」。</li>
+    <li>镜头（0x08986248）：眼位在厨师身后 6.3199、高 2.4879，看着厨师上方 0.9599 的点（俯角约 13.6°），再沿视线推拉 0.8 − 0.2·d + 0.01·d²（d 是厨师在台子纵深上的位置）；开局 30 帧从厨师前方（3.2999 远、0.8999 高、右侧 0.8）绕到背后；倒地（状态 7）后 30 帧升到 4.3799、退到 5.7599，推拉渐渐不起作用；抖动移动的是「看着的点」——左右都动，幅度大于 0.99 时上下也动，每帧幅度 −0.02。视角 = 54.42° + 3° × zoom，54.42° 是横画角（引擎算视锥：x = near·tan(角 / 2)，y 再乘画面的高宽比，PSP 的 480 × 272 上竖向是 32.5°）。zoom 按厨师当前动作的编号走：21 个攻击类动作（id 5、11、12、20、21、23、28–34、39、40、44、50、51、53–55）目标 5，第 10 帧起、动作结束后再保持 20 帧；10 个跳跃 / 冲刺类动作（id 6、8–10、25、27、35–38）目标 4，立刻、不保持；每帧加的量从 0.1 起每帧 +0.01 到 0.4，到达后回到 0.1，回落每帧 0.4。</li>
+    <li>灯光由同一个函数每帧设置：环境光 0.7，两盏平行光——0 号颜色 (1, 0.9, 1)、1 号白色；被挑空且 GAME OVER 已出时每帧暗 0.03，到 0.3 为止。</li>
+  </ul>
+
+  <h3>我补的规则（没读到或是为网页适配的）</h3>
+  <ul id="notes-mine">
+    <li>镜头里我的读法（都没和实机画面对过）：54.42° 按横画角理解（依据是引擎的视锥算法）；灯光的方向（引擎存的是反方向，我按「光照射的方向」用）和颜色的第四个分量当作亮度（0.7 / 1.0）；倒地后那 30 帧的计时从倒地时重新算；沿视线的前瞻量是两个不在本体文件里的数，没做；「当前动作编号」按正在放的片段算；Q / E 对应 L / R、键盘的 W / S / A / D；标题画面的镜头；开局的一小段淡入。</li>
+    <li>巨大蔬菜 2.5 倍大；被打飞的菜 0.4 / 帧 × 12 帧，球棒打飞的 0.5 × 24 并能撞倒别的菜（链杀是代码里的，速度和帧数是我定的）；道具抛出的弧线；进场时从 0.1 长到 1。</li>
+    <li>标题 / 结算画面、本地前 5 名排行存 localStorage、奖杯仪式的横幅样子；区间长度最低保留 10 棵的保护。状态 7 第 22 帧的两声效果音具体是哪两个文件是我对的；挑空、倒地时蔬菜不再打厨师也是我定的。</li>
+    <li>蔬菜的名字（紅蘿蔔、白蘿蔔、青椒、番茄、茄子、洋蔥、高麗菜、蓮藕、地瓜）是我按模型文件的顺序（enemy03…11）猜的，游戏数据里没有名字可查，种类顺序本身也是推测。</li>
+    <li>HUD 的碎片和位置是游戏的（见上）。下面这些是我的：巨大蔬菜血条摆在 BOSS 图标右边（它的绘制调用没找到）；等级条里小格子的颜色和样子（原版格子在一张没导出的贴图页上，格子里还叠着数字，没画），以及整条闪白的起因（计时器 HUD + 0x53c 何时清零没读，页面按「登记升级后第 25–90 帧」处理）；「目標達成！」放在连击数下面；连击数字弹一下；最多連撃数字的纵坐标 26 是按这一列的间距推的；半颗心闪白的节奏；撞墙转盘的位置；连击数每帧追上差值的四分之一；连击数下方那条技术输入小条，原游戏没有。指標框第二行「連撃」后面页面不画数字——画这个框的函数只画第一行的。繁中的框里「指標」两个字偏左，两位数会压到「指」字，位置照代码，没有挪。</li>
+    <li>没有时限：三张 CSV 里没有找到时间限制的参数，页面不计时，只在结算里显示用时。</li>
+    <li>页面坐标：x、y 取反、z 不变（= 绕 z 转 180°；引擎的 y 向下），1 个单位 = 引擎的 1 个位置单位；模型朝向按「面向自身 +z」处理。</li>
+  </ul>
+
+  <h3>还没做</h3>
+  <ul id="notes-todo">
+    <li>等级条的原版格子与格内数字（碎片 0xb6 起，贴图第 13 页没在导出的图里）；数字滚动、连击跳字（<code>combox</code> 贴图）、撞墙转盘指针的本来画法；「紀錄更新！」提示（代码里是满级后连击达标时出）；GAME OVER 后镜头推近再拉回（HUD + 0x520 / +0x524）；巨大蔬菜出现时的镜头演出（0x08987630 / 0x08987668）、它用的自动转向（cam + 0xc4）；结算画面里镜头的慢转（每帧 0.007 弧度）和那段的视角变化（3.0 / 0.5）。</li>
+    <li>原版的开场（状态 6 的标题卡 0x0898a668）、结算 / 排行画面（<code>main_title</code>、<code>result</code>、<code>ranking</code> 贴图）与它们的后半段（横幅后按哪个键重来 / 回标题没读）；排行的存档位置与结算时写入的击倒上限。</li>
+    <li>原版的奖杯仪式画面（<code>trophy1–3</code> 贴图）和它的音效；南瓜（种类 9，2000 击倒后的彩蛋）、武器的拖尾与击中特效、击倒时飞散的碎块（<code>kirikabu</code>）。</li>
+    <li>音效的音量与声道规则、BGM 的切换点；L / R 转镜头以外的镜头键。</li>
+  </ul>
+</aside>
+
+<div id="boot"><div><h2>爽快痛快！蔬菜斬呀斬 · 全民都爽快</h2><p id="status">加载数据…</p><p id="boothint">首次要加载模型、贴图和音效，请稍候</p></div></div>
+<script>
+  if (location.protocol === 'file:') {
+    document.getElementById('status').textContent = '这个文件不能直接双击打开';
+    document.getElementById('boothint').innerHTML = '浏览器不允许 file:// 地址的网页加载脚本模块和数据。先双击工作区根目录的 <b>start_preview.cmd</b>（弹出的窗口保持打开），再点这里：<a href="http://127.0.0.1:8765/web/slash.html">http://127.0.0.1:8765/web/slash.html</a>';
+  }
+</script>
+<script type="module" src="./slash/main.js"></script>
+</body>
+</html>
