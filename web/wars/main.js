@@ -1,6 +1,8 @@
 // 立體模型大作戰 (wars) -- boot, stage loading, scene FSM (title / intro / play / over / result), rank-up by score, HUD, hi-score & test API.
 import * as THREE from 'three';
-import { FPS, DT, G, $, url, clamp, row, model, Rng, Terrain, BIT, pad, readPad, onKey, V } from './common.js';
+import { FPS, DT, G, $, url, clamp, row, model, Rng, Terrain, BIT, pad, readPad, onKey, V, illustrated, fieldNames } from './common.js';
+import { buildDiorama } from './diorama.js';
+import { createShowcase } from './showcase.js';
 import { initRender, renderer, scene, camera, lightHere, tidy, texLoader, loadGLB, cam, controls, setCamera, cameraTick, sound, se, stopSe } from './render.js';
 import { Fx } from './effects.js';
 import { initBullets, World, loadObjects, tracers } from './objects.js';
@@ -24,13 +26,14 @@ let fadeAlpha = 0, fadeStep = 0;
 let banner = { text: '', sub: '', timer: 0, max: 1 };
 let notice = { text: '', timer: 0 };
 let rankBanner = null, chipNotice = null;                     // the chip-drawn notices of hud.js: { rank, lines, timer, max } / { line, timer }
-let thank = 0, shown = 0;                     // Thank you!! after a rescue; the score as displayed, counting up
+let thank = 0, rescueFlash = 0, shown = 0;   // 08992c18: separate timers for a full gauge and a pickup
 let resNewIdx = -1, resAward = false, resChoice = -1, resExit = 0;
 let spawner = null, debugOn = false, freeCam = false;
 
 const fieldGroup = new THREE.Group();
 scene.add(fieldGroup);
 const fieldCache = [null, null, null];
+let fieldRequest = 0, showcase = null;
 const V0 = V(), PROJ = V();
 
 // ---------- save / hi-score (localStorage is mine; top-5 strictly-greater insert follows fcn.089aa0e8) ----------
@@ -78,8 +81,8 @@ const fmtTime = sec => {
 // ---------- diorama stage (BG + floor_bake ring + field_0N_00) ----------
 async function buildField(n) {
   n = clamp(n | 0, 0, G.data.fields.length - 1);
-  fieldIdx = n;
-  G.terrain = new Terrain(G.data.fields[n]);
+  const request = ++fieldRequest, terrain = new Terrain(G.data.fields[n]);
+  if (illustrated && !fieldCache[n]) fieldCache[n] = [buildDiorama(n, terrain)];
   if (!fieldCache[n]) {
     const archive = '030_field' + String(n).padStart(2, '0') + '.xb';
     const bg = model('data/wars/BG', 'BG', archive), diorama = model('data/wars/field', 'field_0' + n + '_00', archive);
@@ -105,6 +108,9 @@ async function buildField(n) {
     tidy(table.scene); tidy(land.scene);
     fieldCache[n] = [table.scene, ring, land.scene];
   }
+  if (request !== fieldRequest) return;
+  fieldIdx = n;
+  G.terrain = terrain;
   fieldGroup.clear();
   fieldGroup.add(...fieldCache[n]);
   if (state === 'title') cam.reset(V0.set(0, G.terrain.height(0, 0), 0));
@@ -116,7 +122,7 @@ const status = (t, err = false) => { if (failed && !err) return; if (err) failed
 const wakeAudio = () => sound.wake();
 function setState(next) { state = next; stateFrame = 0; syncPanels(); }
 function showBanner(text, sub = '', frames = 90) { banner = { text, sub, timer: frames, max: frames }; }
-function showNotice(text, frames = 150) { notice = { text, timer: frames }; }
+function showNotice(text, frames = 150, airdrop = false) { notice = { text, timer: frames, airdrop }; }
 function clearWorld() {
   for (const o of G.world.list) if (o !== G.player) o.dead = true;
   G.world.sweep();
@@ -127,7 +133,7 @@ function resetRunStats() {
   Object.assign(G.stats, { score: 0, kills: 0, time: 0, coins: 0 });
   curRank = 0; curTier = 0; dangerPhase = 0;
   hiAtStart = topScore(G.hard); hiBeat = false; hiBlink = 0; hitFlash = 0;
-  banner.timer = 0; notice.timer = 0; rankBanner = null; chipNotice = null; thank = 0; shown = 0;
+  banner.timer = 0; notice.timer = 0; rankBanner = null; chipNotice = null; thank = rescueFlash = 0; shown = 0;
 }
 
 // ---------- unlock & rank-up (fcn.0896bfe0 / fcn.0896c880 / fcn.0899efe0) ----------
@@ -196,7 +202,7 @@ function toTitle() {
   clearWorld();
   G.player.active = false; G.player.actor.obj.visible = false; G.player.shadow.visible = false;
   paused = false; fadeAlpha = 0; fadeStep = 0; banner.timer = 0; notice.timer = 0; dangerPhase = 0; hitFlash = 0;
-  rankBanner = null; chipNotice = null; thank = 0;
+  rankBanner = null; chipNotice = null; thank = rescueFlash = 0;
   cam.reset(V0.set(0, G.terrain.height(0, 0), 0));
   setState('title');
   syncControls();
@@ -216,6 +222,7 @@ function step() {
   if (rankBanner && --rankBanner.timer <= 0) rankBanner = null;
   if (chipNotice && --chipNotice.timer <= 0) chipNotice = null;
   if (thank > 0) thank--;
+  if (rescueFlash > 0) rescueFlash--;
   if (hiBlink > 0) hiBlink--;
   if (hitFlash > 0) hitFlash--;
 
@@ -269,10 +276,18 @@ function stepPlay() {                                        // fcn.0896bfe0
 
   p.tick();
   G.world.step(); G.world.sweep();
-  if (p.flags.pow) { p.flags.pow = false; thank = 50; }        // fcn.0899de28 sets it on every rescue; the HUD's answer to it was not read
+  if (p.flags.pow) { p.flags.pow = false; rescueFlash = 15; } // web: flash on pickup rather than after the icon flight
   const dir = spawner.step();
   if (dir !== 8) chipNotice = { line: dir, timer: 150 };        // menuchip11 rows 0..7: the arrow and 出現敵軍增援部隊, the same order as DIR_CN
-  if (summonHeli(p, curRank >= RANKS.length - 1)) showNotice('救援成功！运输机前来空投机器人', 180);
+  const goal = heliNeed();
+  if (summonHeli(p, curRank >= RANKS.length - 1)) {
+    if (!thank) thank = 90;                                  // scene+0x9d → HUD+0x524
+    showNotice(`救援 ${goal} 人达成 · 机甲空投中`, 90, true);
+  } else if (p.riding || p.gone) {
+    if (notice.airdrop) notice.timer = 0;
+  } else if (G.world.list.some(o => o instanceof Robot && !o.popIn && o.justLanded)) {
+    showNotice('机甲已落地 · 靠近搭乘', 90, true);
+  }
   G.fx.step(); cam.update();
 
   // fcn.0896cbd0: one-shot 0x25 alert each time the danger blink crosses 0.5 upward (period 15 frames at 0 -> 60 at danger)
@@ -327,7 +342,7 @@ let targetNodes = [], barNodes = [];
 const hpSeen = new WeakMap();                                 // enemy -> { hp, at }: the life last seen and the frame it last dropped
 function cacheDom() {
   for (const id of ['boot', 'boothint', 'hud', 'hudc', 'extra', 'ebars', 'title-panel', 'result-panel', 'targets', 'banner', 'banner-title', 'banner-sub',
-                    'notice', 'fade', 'hitfx', 'debug', 'notes', 'field', 'diff', 'start', 'pause', 'cam', 'mute', 'note',
+                    'notice', 'air-guide', 'fade', 'hitfx', 'debug', 'notes', 'field', 'diff', 'start', 'pause', 'cam', 'mute', 'note',
                     'title-best', 'title-award',
                     'res-mode', 'res-score', 'res-rank', 'res-grade', 'res-kills', 'res-time', 'res-coins', 'res-award', 'res-board']) {
     el[id] = $('#' + id);
@@ -374,7 +389,7 @@ function fillTitle() {
 }
 
 function fillResult(grade) {
-  el['res-mode'].textContent = (G.hard ? 'HARD 困难' : 'NORMAL 普通') + ` · 场地 ${fieldIdx}`;
+  el['res-mode'].textContent = (G.hard ? 'HARD 困难' : 'NORMAL 普通') + ' · ' + (illustrated ? fieldNames[fieldIdx] : `场地 ${fieldIdx}`);
   el['res-score'].textContent = G.stats.score.toLocaleString();
   el['res-rank'].textContent = RANKS[curRank] ? RANKS[curRank].name : '';
   el['res-grade'].textContent = GRADE_TAG[grade] || String(grade);
@@ -391,7 +406,36 @@ function fillResult(grade) {
   }).join('');
 }
 
+// Web aid: point to the nearest landed air drop only when none is in view.
+// Project the mounting position, not the bouncing marker, to keep the arrow steady.
+function syncAirGuide() {
+  const guide = el['air-guide'], p = G.player;
+  guide.hidden = true;
+  if (state !== 'play' || !p || p.gone || p.riding || freeCam) return;
+  let nearest = Infinity, dx = 0, dy = 0;
+  for (const r of G.world.list) {
+    if (!(r instanceof Robot) || r.popIn || r.dead || r.rider || !r.grounded) continue;
+    const g = G.terrain.ground(r.pos.x,r.pos.z);
+    if (!g || g.attr === 0 || g.attr === 23) continue;
+    PROJ.copy(r.pos); PROJ.y += .5;
+    PROJ.applyMatrix4(camera.matrixWorldInverse);
+    const x = PROJ.x, y = -PROJ.y;
+    PROJ.applyMatrix4(camera.projectionMatrix);
+    if (Math.abs(PROJ.x) < .96 && Math.abs(PROJ.y) < .94 && Math.abs(PROJ.z) <= 1) return;
+    const d = r.pos.distanceToSquared(p.pos);
+    if (d < nearest) { nearest = d; dx = x; dy = y; }
+  }
+  if (!Number.isFinite(nearest) || (!dx && !dy)) return;
+  const w = innerWidth / 2, h = innerHeight / 2;
+  const safeY = Math.max(32, h - Math.min(155, h*.46));
+  const k = Math.min((w-55) / Math.abs(dx), safeY / Math.abs(dy));
+  guide.style.transform = `translate(${w+dx*k}px,${h+dy*k}px) translate(-50%,-50%)`;
+  guide.style.setProperty('--direction', `${Math.atan2(dy,dx)}rad`);
+  guide.hidden = false;
+}
+
 function syncHud() {
+  syncAirGuide();
   el.fade.style.opacity = fadeAlpha > 0.002 ? fadeAlpha.toFixed(3) : '0';
   el.hitfx.style.opacity = hitFlash > 0 ? Math.min(1, hitFlash / 16).toFixed(3) : '0';
   if (banner.timer > 0) {
@@ -402,6 +446,7 @@ function syncHud() {
     el['banner-sub'].textContent = banner.sub;
   } else el.banner.style.display = 'none';
   if (notice.timer > 0) {
+    el.notice.classList.toggle('airdrop', !!notice.airdrop);
     el.notice.style.display = 'block';
     el.notice.style.opacity = Math.min(1, notice.timer / 15).toFixed(3);
     el.notice.textContent = notice.text;
@@ -413,7 +458,8 @@ function syncHud() {
   const scale = Math.min(innerWidth / 480, (innerHeight - 74) / 272);   // the HUD canvas's PSP-pixel size
   el.targets.style.setProperty('--ret', (32 * scale).toFixed(1) + 'px');   // the lock-on marker, the chip's own 32 pixels
   drawHud({
-    p, frame: G.frame, score: shown, best: Math.max(hiAtStart, shown), rank: curRank, level: curRank + 1, need: heliNeed(), thank, hiBlink,
+    p, frame: G.frame, score: shown, best: Math.max(hiAtStart, shown), rank: curRank, level: curRank + 1, need: heliNeed(), hiBlink,
+    rescueFlash, thank, thankScale: Math.min(1, (90 - thank) / 7, thank / 7),
     danger: P.danger, rankBanner, chipNotice, ride: P.ride,
     pows: G.world.list.reduce((n, o) => n + (o instanceof Pow && o.state === 1 && !o.dead && !o.gone ? 1 : 0), 0),
   });
@@ -474,7 +520,8 @@ function renderFrame() {
   tracers.build(camera.position);
   syncHud();
   debugText();
-  renderer.render(scene, camera);
+  if (showcase && state === 'title' && !freeCam) showcase.render(renderer, scene, fieldIdx);
+  else renderer.render(scene, camera);
 }
 
 // ---------- UI wiring ----------
@@ -528,6 +575,7 @@ async function boot() {
 
   initTables();
   initRender();
+  if (illustrated) showcase = createShowcase();
   initBullets();
   initPlayerTable();
   initItems();
@@ -556,7 +604,7 @@ async function boot() {
     loadItems(note),
     loadPlayer(note),
     loadEnemies((d, t) => { enemyDone = d; enemyTotal = t; note('敌人'); }),
-    initHud(el.hudc).then(() => note('HUD 芯片')),
+    initHud(el.hudc).then(() => note(illustrated ? '界面绘制' : 'HUD 芯片')),
   ]);
 
   G.player = G.world.add(new Soldier());
@@ -600,7 +648,7 @@ window.__game = {
   field: async n => { fieldChoice = n; await buildField(n); syncControls(); },
   setHard: v => { G.hard = !!v; initPlayerTable(); syncControls(); },
   setScore: n => { G.stats.score = clamp(n | 0, 0, 9999999); },
-  hud: () => ({ thank, shown, rankBanner, chipNotice }),
+  hud: () => ({ thank, rescueFlash, shown, rankBanner, chipNotice }),
   step,
 };
 window.__view = {

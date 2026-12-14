@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>阿岚 · 六阶造型 — 角色设定集</title>
+<style>
+:root{color-scheme:dark;--paper:#f6f1e5;--orange:#ff874b;--muted:#afc1cb;--line:#d6e6f02b;--edge:clamp(22px,4.6vw,90px);--mono:Consolas,'Courier New',monospace}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;height:100dvh;min-height:340px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#15212d;color:var(--paper);font:14px/1.4 'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;user-select:none}
+[hidden]{display:none!important}
+button,a{display:inline-flex;align-items:center;justify-content:center;gap:9px;font:inherit;font-weight:600;color:inherit;background:none;border:none;text-decoration:none;cursor:pointer;white-space:nowrap;padding:0;transition:color .16s,background-color .16s,border-color .16s}
+button:hover{color:var(--orange)}
+:focus-visible{outline:2px solid var(--paper);outline-offset:3px}
+svg{display:block;flex:none;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+header,footer,.brand,.tools,.row{display:flex;align-items:center}
+header{padding:0 var(--edge);height:clamp(62px,9vh,84px);justify-content:space-between;border-bottom:1px solid var(--line)}
+.brand{font-size:19px;letter-spacing:.08em;font-weight:700;white-space:nowrap}
+.brand svg{width:35px;height:32px;color:var(--orange);margin-right:12px}
+.brand small{font:600 11px var(--mono);letter-spacing:.16em;color:var(--muted);padding-left:20px;border-left:1px solid var(--line);margin-left:19px}
+.tools{gap:14px}
+.tools>*{height:39px;border-radius:5px;padding:0 17px}
+#import{border:1px solid #c2d7e451}
+#import:hover{border-color:var(--orange)}
+.tools a{background:var(--orange);color:#19232b;font-weight:700}
+.tools a:hover{background:#ffa573}
+main{display:flex;min-height:0;position:relative}
+#studio,#reference{position:relative;min-width:0;flex:1;display:flex;flex-direction:column;overflow:hidden}
+#studio{background:radial-gradient(ellipse 58% 95% at 50% 65%,#a2b7c5 0%,#728b9f 32%,#445d72 62%,#26394b 100%)}
+#studio:before{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#1c3043a8,transparent 19%,transparent 84%,#182b3a2c);pointer-events:none}
+#viewport{flex:1;min-height:0;position:relative}
+canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+canvas:active,#photo:active{cursor:grabbing}
+.identity{position:absolute;pointer-events:none;top:46%;transform:translateY(-50%);left:var(--edge)}
+.issue,.callsign,.palette{display:flex;align-items:center}
+.issue{font-weight:600;letter-spacing:.18em;gap:8px}
+.issue:before{content:'';width:30px;height:2px;background:var(--orange);margin-right:4px}
+.issue b{font:bold 18px var(--mono);color:var(--orange);letter-spacing:.04em}
+h1{margin: .19em 0 .14em -.045em;font-size:clamp(68px,min(8.15vw,15vh),144px);font-weight:900;line-height:1.14;letter-spacing:.045em}
+.callsign{font:italic 900 clamp(19px,2vw,34px)/1 Arial,sans-serif;letter-spacing:.18em;color:#e1ebef}
+.callsign:before{content:'';transform:skewX(-26deg);height:.69em;width:.98em;margin:0 .55em 0 .18em;background:repeating-linear-gradient(to right,var(--orange) 0 22%,transparent 22% 39%)}
+#looks{display:flex;position:absolute;top:70%;left:var(--edge);gap:5px;align-items:center}
+#looks strong{position:absolute;bottom:calc(100% + 9px);letter-spacing:.12em;font-size:13px;white-space:nowrap}
+#looks button{width:clamp(26px,2.8vw,44px);height:34px;font:bold 13px var(--mono);background:#132938b0;border-bottom:5px solid var(--dye);transform:skew(-8deg)}
+#looks button:is([aria-pressed=true],:hover){background:var(--dye);color:#142436}
+#reference:not([hidden])+#studio #looks{top:auto;bottom:12px;left:16px;gap:3px}
+@media(max-width:760px),(max-height:520px){#studio #looks,#reference:not([hidden])+#studio #looks{top:32%;bottom:auto;left:10px;flex-direction:column;gap:3px}#looks strong{display:none}#looks button{height:25px;width:24px;border-bottom-width:3px}}
+.hint{position:absolute;bottom:24px;color:#d3e1e9;font-size:12px;letter-spacing:.06em;gap:9px;pointer-events:none}
+.hint svg{width:17px}
+.drop-hint{left:var(--edge)}.orbit-hint{right:var(--edge)}
+#views{position:absolute;top:48%;right:var(--edge);transform:translateY(-50%);text-align:right}
+#views span{display:block;font-size:12px;letter-spacing:.16em;margin:0 24px 12px 0;color:#c1d3de}
+#views button{position:relative;display:flex;height:48px;width:100%;min-width:90px;padding-right:26px;justify-content:flex-end;letter-spacing:.06em}
+#views button:before{content:'';position:absolute;right:4px;top:0;bottom:0;width:1px;background:#c7d9e369}
+#views button:first-of-type:before{top:50%}#views button:last-child:before{bottom:50%}
+#views button:after{content:'';position:absolute;right:1px;width:7px;height:7px;border-radius:50%;background:#c9d7df}
+#views button[aria-pressed=true]{color:var(--orange)}
+#views button[aria-pressed=true]:after{background:var(--orange);box-shadow:0 0 0 4px #ff874b35}
+#views button[aria-pressed=true]:before{background:var(--orange);width:2px}
+footer{height:clamp(78px,11.2vh,108px);padding:0 var(--edge);border-top:1px solid var(--line);justify-content:center;gap:clamp(18px,3.2vw,60px)}
+#play{border-radius:50%;background:var(--paper);width:42px;height:42px;color:#15212d;flex:none}
+#play:hover{background:var(--orange)}
+#poses{height:100%;gap:clamp(8px,1.8vw,40px)}
+#poses button{color:var(--muted);height:100%;position:relative;padding:0 6px}
+#poses svg{width:26px;height:26px;stroke-width:1.9}
+#poses button:hover,#poses button[aria-pressed=true]{color:var(--paper)}
+#poses button[aria-pressed=true] svg{color:var(--orange)}
+#poses button[aria-pressed=true]:before{content:'';position:absolute;top:-1px;left:0;right:0;height:3px;background:var(--orange)}
+#frames{border:1px solid var(--line);border-radius:6px;padding:3px;gap:2px}
+#frames button{width:66px;height:32px;color:var(--muted);border-radius:3px;font-size:13px}
+#frames button[aria-pressed=true],#frames button:hover{background:#354857;color:var(--paper)}
+/* The reference occupies its own half; the model keeps a separate orbit surface. */
+#reference{background:#1c2a37;border-right:1px solid var(--line)}
+#photo{position:relative;overflow:hidden;flex:1;min-height:0;touch-action:none;cursor:grab}
+#photo img{width:100%;height:100%;position:absolute;object-fit:contain;pointer-events:none}
+#reference .row{justify-content:center;gap:6px;background:#182734}
+#reference button{width:36px;height:42px}
+#reference #reset{width:56px;font:600 13px var(--mono)}
+#reference #remove{margin-left:12px}
+#reference:not([hidden])+#studio .identity{display:flex;align-items:center;top:20px;left:22px;transform:none;gap:14px}
+#reference:not([hidden])+#studio h1{font-size:20px;margin:0}
+#reference:not([hidden])+#studio :is(.callsign,.palette,.hint){display:none}
+#drop{position:absolute;inset:10px;display:grid;place-items:center;background:#172331df;border:2px dashed var(--orange);font-size:22px;letter-spacing:.1em;pointer-events:none;z-index:2}
+#notice{position:absolute;top:15px;left:50%;transform:translateX(-50%);border-radius:4px;background:#16232f;padding:10px 16px;white-space:nowrap}
+@media(max-width:950px){
+  .brand small{display:none}footer{gap:20px}#poses{flex:1;max-width:550px;justify-content:space-between;gap:0}#poses button{flex-direction:column;gap:3px;font-size:12px}
+  #frames button{width:52px}#views{right:22px}
+}
+@media(max-width:760px),(max-height:520px){
+  :root{--edge:16px}header{height:56px}.brand{font-size:16px}.brand svg{width:26px;margin-right:8px}.tools{gap:8px}.tools>*{font-size:13px;padding:0 10px;height:34px;gap:5px}
+  .hint,.palette{display:none}.identity{top:19px;transform:none}.issue{font-size:11px;gap:4px}.issue b{font-size:14px}.issue:before{width:16px}h1{font-size:clamp(34px,8vw,58px)}.callsign{font-size:13px}
+  #views{position:relative;inset:auto;transform:none;display:flex;justify-content:center;gap:3vw;background:#182734b0}
+  #views span,#views button:before,#views button:after{display:none}#views button{width:auto;min-width:0;justify-content:center;height:42px;padding:0 8px;font-size:13px}
+  footer{height:70px;gap:12px}#play{width:34px;height:34px}#poses button{padding:0 3px}#poses svg{width:22px;height:22px}
+  #reference:not([hidden])+#studio .identity{top:10px;left:10px;gap:7px}#reference:not([hidden])+#studio h1{font-size:15px}
+  #reference:not([hidden])+#studio #views{gap:0;justify-content:space-evenly}#reference:not([hidden])+#studio #views button{padding:0 2px;font-size:12px}
+}
+@media(max-width:560px){
+  :root{--edge:11px}.brand{font-size:14px;letter-spacing:0}.brand svg{width:23px;margin-right:5px}.tools>*{font-size:12px;padding:0 8px}.tools a svg,#import span{display:none}
+  #frames{flex-direction:column;padding:2px;gap:0}#frames button{height:26px;width:40px;font-size:12px}footer{gap:7px}#play{width:30px;height:30px}#poses button{font-size:11px;padding:0 2px}
+  #reference .row{gap:0}#reference button{width:30px}#reference #reset{width:45px}#reference #remove{margin-left:2px}
+}
+@media(max-height:520px){
+  header{height:44px}.tools>*{height:30px}footer{height:55px}#views button,#reference button{height:34px}#frames button{height:22px}
+}
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 36 30" aria-hidden="true"><path fill="currentColor" stroke="none" d="M0 6 36 1 17 29l-3-11 13-11-16 9-4-4 12-4-15 2Z"/></svg>角色设定集<small>CHARACTER STUDIO</small></div>
+  <div class="tools">
+    <input hidden type="file" id="file" accept="image/jpeg,.jpg,.jpeg">
+    <button id="import" title="选择本地 JPG 对照，不上传"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4H5q-2 0-2 2v12q0 2 2 2h14q2 0 2-2v-7M3 17l5-5 5 5 3-3 5 5M19 2v6m-3-3h6"/><circle cx="9" cy="8.5" r="1"/></svg><b><span>导入</span>对照图</b></button>
+    <a href="./wars.html?look=scout&amp;f=0&amp;hard=0">进入实战<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13" stroke-width="2.2"/></svg></a>
+  </div>
+</header>
+<main>
+  <section id="reference" aria-label="本地对照图" hidden>
+    <div id="photo" title="拖动平移，滚轮缩放，双击复位"></div>
+    <div class="row">
+      <button id="minus" aria-label="缩小对照图"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button id="reset" title="适应窗口" aria-label="复位对照图">100%</button>
+      <button id="plus" aria-label="放大对照图"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+      <button id="remove" title="移除对照图" aria-label="移除对照图"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
+    </div>
+  </section>
+  <section id="studio" aria-label="阿岚角色预览">
+    <div id="viewport"><canvas aria-label="拖动旋转角色，滚轮缩放"></canvas></div>
+    <div class="identity">
+      <div class="issue">造型 <b id="issue-no">01</b></div>
+      <h1>阿岚</h1><div class="callsign">SCOUT</div>
+    </div>
+    <div id="looks" role="group" aria-label="造型">
+      <strong id="look-name">侦察员</strong>
+      <button style="--dye:#32c1b4" aria-pressed="true">01</button><button style="--dye:#66beed">02</button>
+      <button style="--dye:#61c890">03</button><button style="--dye:#999aff">04</button>
+      <button style="--dye:#fff8e7">05</button><button style="--dye:#ffbf49">06</button>
+    </div>
+    <div id="views" role="group" aria-label="视角">
+      <span>视角</span>
+      <button data-angle="0">正面</button><button data-angle="32">3/4</button><button data-angle="90">侧面</button><button data-angle="180">背面</button>
+    </div>
+    <div class="row hint drop-hint"><svg viewBox="0 0 24 24"><path d="M4 4h5M4 4v5m16 0V4h-5M4 15v5h5m11-5v5h-5M8 12h8m-4-4v8"/></svg>拖入 JPG 即可对照</div>
+    <div class="row hint orbit-hint"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg>拖动旋转 · 滚轮缩放</div>
+  </section>
+  <div id="drop" hidden>松开放入本地对照图</div><div role="status" id="notice" hidden></div>
+</main>
+<footer>
+  <button id="play" title="暂停" aria-label="暂停"><svg viewBox="0 0 24 24" stroke="none" style="fill:currentColor;stroke:none"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg></button>
+  <div class="row" id="poses" role="group" aria-label="动作">
+    <button data-pose="idle" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="4" r="2"/><path d="M6 13 8 8h8l2 5m-6-5v6l-3 8m3-8 3 8"/></svg>待机</button>
+    <button data-pose="run"><svg viewBox="0 0 24 24"><circle cx="16" cy="4" r="2"/><path d="m4 10 4-3 5 1 3 4 5-1M13 8l-4 6 6 2 2 6m-8-8-2 5H2"/></svg>奔跑</button>
+    <button data-pose="walk"><svg viewBox="0 0 24 24"><circle cx="14" cy="4" r="2"/><path d="m5 13 2-4 5-1 3 4 4 1m-7-5-2 6 5 3 1 5m-6-8-2 5-3 3"/></svg>行走</button>
+    <button data-pose="ride"><svg viewBox="0 0 24 24"><circle cx="10" cy="4" r="2"/><path d="m9 8-2 6h8l2 6M9 8l5 3 5-1M3 17h9m-5 0-2 4m12-11 3 9"/></svg>骑乘</button>
+    <button data-pose="drop"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><path d="m4 4 3 5h10l3-5m-8 5v6l-5 5m5-5 4 2 1 5"/></svg>下落</button>
+    <button data-pose="hit"><svg viewBox="0 0 24 24"><circle cx="7" cy="5" r="2"/><path d="m4 13 5-4 6 1 2-3M9 9l4 6-5 2-2 5m7-7 4 6M16 3l-2 1m7 0-2 1m1 5 2 1"/></svg>受击</button>
+  </div>
+  <div class="row" id="frames" role="group" aria-label="景别"><button data-zoom="1">全身</button><button data-zoom="2.05">近景</button></div>
+</footer>
+<script type="module" src="./wars/look.js"></script>
+</body>
+</html>

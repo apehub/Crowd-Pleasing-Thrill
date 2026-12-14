@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>立體模型大作戰 · 全民都爽快</title>
+<script>
+  if (new URLSearchParams(location.search).get('look') !== 'classic') document.documentElement.classList.add('illustrated');
+</script>
 <style>
 :root { --bg:#1d2024; --panel:rgba(29,32,36,.92); --line:#353b44; --text:#e6e9ee; --dim:#98a3b3; --accent:#ffb347; --red:#ff5a4e; --blue:#4ea3ff; --green:#5ad17a; }
 * { box-sizing:border-box; }
@@ -45,6 +48,11 @@ button.primary { background:var(--accent); color:#1d2024; border-color:var(--acc
 #fade { position:fixed; inset:0; background:#000; opacity:0; pointer-events:none; z-index:7; }
 #hitfx { position:fixed; inset:0; opacity:0; pointer-events:none; z-index:5; box-shadow:inset 0 0 90px 28px rgba(255,48,40,.72); }
 
+/* Offscreen support, separate from combat targets and reinforcement warnings. */
+#air-guide { position:fixed; left:0; top:0; z-index:5; pointer-events:none; background:#102c43; color:#fffbe3; border:2px solid #7effd7; border-radius:18px; padding:4px 10px; font-weight:900; box-shadow:0 2px 5px #1323366b; }
+#air-guide i { position:absolute; left:50%; top:50%; width:15px; height:17px; background:#7effd7; clip-path:polygon(0 0,100% 50%,0 100%,25% 50%); transform:translate(-50%,-50%) rotate(var(--direction)) translateX(35px); }
+#notice.airdrop { color:#102c43; background:#7effd7; border:2px solid #102c43; box-shadow:0 3px 0 #102c43; font-size:clamp(13px,1.4vw,20px); text-shadow:none; white-space:nowrap; }
+#notice.airdrop::before { content:'✈'; margin-right:.45em; }
 /* title & result overlays */
 .overlay { display:none; position:fixed; inset:44px 0 30px 0; align-items:center; justify-content:center; z-index:8; pointer-events:none; }
 .overlay.on { display:flex; }
@@ -86,7 +94,10 @@ button.primary { background:var(--accent); color:#1d2024; border-color:var(--acc
 #boot { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:var(--bg); z-index:20; }
 #boot h2 { margin:0 0 8px; font-size:22px; }
 #boot p { color:var(--dim); margin:4px 0; }
+html:not(.illustrated) .art, .illustrated .classic { display:none; }
+#settings-panel { display:contents; }
 </style>
+<link rel="stylesheet" href="./wars/illustrated.css">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
 </script>
@@ -94,15 +105,42 @@ button.primary { background:var(--accent); color:#1d2024; border-color:var(--acc
 <body>
 <canvas id="view"></canvas>
 
+<!-- Small ink drawings shared by the menu, command strip and field guide. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <symbol id="cube" viewBox="0 0 24 24"><path d="M2 7 12 2l10 5v11l-10 5-10-5z" fill="#ffb445"/><path d="m2 7 10 5 10-5M12 12v11M7 4.5l10 5v4"/><path d="M3 7l9-4.4 8.8 4.5-8.8 4.5z" fill="#fff3cc" stroke="none"/></symbol>
+    <symbol id="sketch" viewBox="0 0 24 24"><path d="M16 13v8H3V4h9M6 17l1-5L18 1l4 4L11 16zM15 4l4 4M7 12l4 4"/></symbol>
+    <symbol id="compare" viewBox="0 0 24 24"><path d="M3 6h15l-3-3M21 18H6l3 3M3 10v4m18-4v4m-14-4v4m10-4v4M11 9v6m2-6v6"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M2 4q5-2 10 1 5-3 10-1v15q-5-2-10 1-5-3-10-1zM12 5v15M6 8l2 .4M6 12l2 .4M16 8.4l2-.4m-2 4.4 2-.4"/></symbol>
+    <symbol id="speaker" viewBox="0 0 24 24"><path d="M2 9h4l6-5v16l-6-5H2Z" fill="currentColor"/><path d="M16 8q3 4 0 8M19 5q6 7 0 14"/></symbol>
+    <symbol id="silent" viewBox="0 0 24 24"><path d="M2 9h4l6-5v16l-6-5H2Z" fill="currentColor"/><path d="m16 9 6 6m-6 0 6-6"/></symbol>
+    <symbol id="camera" viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></symbol>
+    <symbol id="hold" viewBox="0 0 24 24"><path d="M5 4h4v16H5zm10 0h4v16h-4z" fill="currentColor"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M5 3 21 12 5 21Z" fill="currentColor"/></symbol>
+    <symbol id="keys" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="3"/><path d="M5 9h.5m4 0h.5m4 0h.5m4 0h.5M5 12h.5m4 0h.5m4 0h.5m4 0h.5M8 15h8"/></symbol>
+    <symbol id="sliders" viewBox="0 0 24 24"><path d="M2 6h4m5 0h11M2 18h11m5 0h4"/><circle cx="8" cy="6" r="3"/><circle cx="16" cy="18" r="3"/></symbol>
+    <symbol id="cup" viewBox="0 0 24 24"><path d="M6 3H2q0 9 6 9m10-9h4q0 9-6 9M12 15v5m-5 1h10M6 2h12q0 13-6 13T6 2Z" fill="#ffcf48"/><path d="m12 5 1 2 2 .3-1.5 1.4.4 2-1.9-1-1.8 1 .3-2L9 7.3l2-.3z" fill="#fffceb" stroke="none"/></symbol>
+    <symbol id="bolt" viewBox="0 0 24 24"><path d="m13 1-11 13h8L8 23 22 9h-9z" fill="#ffc937"/></symbol>
+    <symbol id="heart" viewBox="0 0 24 24"><path d="M12 21C9 18 2 14 2 8c0-6 7-7 10-2 3-5 10-4 10 2 0 6-7 10-10 13Z" fill="#ff6656"/><path d="M5 9q0-2 2-2" stroke="white"/></symbol>
+    <symbol id="map" viewBox="0 0 24 24"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3z" fill="#70e2c7"/><path d="M9 3v15m6-12v15"/></symbol>
+    <symbol id="go" viewBox="0 0 32 24"><path d="m2 2 10 10L2 22h8l10-10L10 2zm13 0 10 10-10 10h7l10-10L22 2Z" fill="currentColor" stroke="none"/></symbol>
+  </defs>
+</svg>
 <div id="bar">
-  <h1>立體模型大作戰 <a href="./index.html">← 资产预览</a></h1>
+  <h1><span class="classic">立體模型大作戰 </span><a href="./index.html"><span class="classic">← </span><svg class="art ico" aria-hidden="true"><use href="#cube"/></svg>资产预览</a></h1>
+  <a class="art gallery" href="./wars-look.html"><svg class="ico" aria-hidden="true"><use href="#sketch"/></svg>设定集</a>
+  <a class="art compare" href="?look=classic"><svg class="ico" aria-hidden="true"><use href="#compare"/></svg>原版对照</a>
+  <button id="settings" class="art" aria-label="场地、难度与重开" aria-controls="settings-panel" aria-expanded="false" title="场地、难度与重开"><svg class="ico"><use href="#sliders"/></svg></button>
+  <div id="settings-panel">
   <label>场地 <select id="field"><option value="-1">随机</option><option value="0">0</option><option value="1">1</option><option value="2">2</option></select></label>
   <label>难度 <select id="diff"><option value="0">普通</option><option value="1">困难</option></select></label>
   <button id="start" class="primary">开始（Enter）</button>
-  <button id="pause">暂停（P）</button>
-  <button id="cam">镜头：跟随（C）</button>
-  <button id="mute">声音：开（M）</button>
-  <button id="note">数据说明</button>
+  </div>
+  <span class="tool"><button id="pause">暂停（P）</button><svg class="art ico"><use href="#hold"/></svg></span>
+  <span class="tool"><button id="cam">镜头：跟随（C）</button><svg class="art ico"><use href="#camera"/></svg></span>
+  <span class="tool"><button id="mute">声音：开（M）</button><svg class="art ico"><use href="#speaker"/></svg></span>
+  <button class="art" id="controls-key" aria-label="操作指南" title="操作指南" aria-controls="help" aria-expanded="false"><svg class="ico"><use href="#keys"/></svg><span>操作</span></button>
+  <button id="note"><svg class="art ico" aria-hidden="true"><use href="#book"/></svg><span>数据说明</span></button>
 </div>
 
 <div id="targets"></div>
@@ -110,40 +148,113 @@ button.primary { background:var(--accent); color:#1d2024; border-color:var(--acc
 
 <div id="hud"><canvas id="hudc"></canvas><div id="extra"></div></div>
 
-<div id="notice"></div>
+<div id="notice" role="status"></div>
+<div id="air-guide" hidden><i aria-hidden="true"></i>机甲</div>
 <div id="banner"><div id="banner-title"></div><div id="banner-sub"></div></div>
 <div id="hitfx"></div>
 <div id="fade"></div>
 
 <div id="title-panel" class="overlay">
   <div class="card">
-    <h2>立體模型大作戰</h2>
-    <p class="sub">Refreshing! Diorama Tactics · PSP UCAS40290 逆向网页版</p>
-    <div class="opt-row">
-      <span>难度</span>
-      <div class="pills">
-        <button data-diff="0" class="on">普通（生命 20）</button>
-        <button data-diff="1">困难（生命 10）</button>
+    <h2 class="classic">立體模型大作戰</h2>
+    <p class="sub classic">Refreshing! Diorama Tactics · PSP UCAS40290 逆向网页版</p>
+    <h2 class="art masthead">
+      <svg viewBox="-5 -5 605 330" role="img" aria-label="立体模型大作战 · Diorama Tactics">
+        <defs>
+          <linearGradient id="paint" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#ffef76"/><stop offset=".47" stop-color="#ffc835"/><stop offset=".48" stop-color="#ffae28"/><stop offset="1" stop-color="#ff741d"/>
+          </linearGradient>
+          <linearGradient id="porcelain" x1="0" y1="0" x2="0" y2="1">
+            <stop offset=".58" stop-color="#fffcef"/><stop offset=".59" stop-color="#d3f6ee"/><stop offset="1" stop-color="#8de5dc"/>
+          </linearGradient>
+          <pattern id="screen" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="4" cy="4" r="1.7" fill="#fff7bc"/></pattern>
+          <path id="spark" d="M0-18 4-5 17 0 4 4 0 18-4 4-17 0-4-5Z"/>
+          <path id="burst" d="M-8 29 39 48 30 4 420 2 421 46 476 23 440 80 492 84 430 121 463 169 420 163 427 232 329 217 72 241 62 207-16 235 2 185-58 172 2 131-52 113 14 99Z"/>
+          <text id="brand-a" x="36" y="83" font-size="96" font-weight="1000" textLength="377" lengthAdjust="spacingAndGlyphs">立体模型</text>
+          <!-- Angular, cut-paper lower line. -->
+          <path id="brand-b" fill-rule="evenodd" d="M0 19H39L38-2 61-4 60 19H101L98 38 65 37Q74 70 104 81L89 101Q63 87 51 58 40 86 11 102L-4 84Q30 68 36 37L1 39Z
+            M129-3 149 2 136 31 136 98 116 100 118 54 111 62 103 40Q121 23 129-3ZM160-3 180 1 176 12 209 10 211 28 186 28 186 39 207 38 206 55 186 54 186 64 211 63 210 81 187 80 187 99 166 100 167 33 154 54 138 41Q153 20 160-3Z
+            M228 0 248-1 248 15 262 14 262 31 247 31 247 46 265 45 263 94 233 94 232 100 215 99 216 45 229 46ZM233 62 233 78 247 78 247 62ZM267 0 286-2 286 22 311 17 314 35 287 39 289 56 298 41 314 51Q309 63 298 74 302 83 305 72L319 81Q311 113 286 90L272 102 261 88 277 75Q271 63 269 42L254 45 253 28 268 25ZM288 5 303-3 314 11 299 18Z"/>
+        </defs>
+        <g transform="translate(88 58) rotate(-5) skewX(-10)" stroke-linejoin="round" stroke="#102b42" paint-order="stroke">
+          <use href="#burst" fill="#112b43" stroke="#fffbea" stroke-width="23"/>
+          <use href="#burst" fill="#17bcae" stroke-width="12"/>
+          <use href="#burst" fill="url(#screen)" opacity=".42" stroke="none"/>
+          <path d="M9 5 425 0 420 210 7 211Z" fill="#102b42" stroke-width="14"/>
+          <path d="M-44 75 24 83M-26 91 9 92M414 181l91 7m-95 8 67 5" fill="none" stroke-width="8" stroke-linecap="round"/>
+          <use href="#brand-a" y="7" fill="#168f9d" stroke-width="20"/>
+          <use href="#brand-a" fill="url(#porcelain)" stroke-width="10"/>
+          <g transform="translate(13 98) scale(1.29 1.22)">
+            <use href="#brand-b" y="7" fill="#d3431f" stroke-width="14"/>
+            <use href="#brand-b" y="2" fill="#ff6a1f" stroke-width="9"/>
+            <use href="#brand-b" fill="url(#paint)" stroke-width="6"/>
+            <path d="M5 23h30M43 3h10M119 30l11-19m41 6h32m-46 1 6-13M232 4h11m-22 46h38M272 4h10" stroke="#fffaaa" stroke-width="3" fill="none" stroke-linecap="round"/>
+          </g>
+          <g transform="translate(83 228)">
+            <path d="M-25 0 291-2 269 32H-20L-6 16Z" stroke-width="9" fill="#112b43"/>
+            <path d="M-31 7H-8L-2 16-9 25H-29L-22 16ZM280 7h22l-7 9 7 9h-24l7-9Z" fill="#ffb431" stroke-width="6"/>
+            <text x="137" y="23" fill="#79f5d0" font-family="Arial Black,Arial,sans-serif" text-anchor="middle" textLength="236" lengthAdjust="spacingAndGlyphs" font-size="21" font-weight="1000" stroke="none" letter-spacing="2">DIORAMA TACTICS</text>
+          </g>
+          <g transform="translate(17 22) rotate(-14)">
+            <path d="M0-43 12-14 45-10 20 11 27 43-1 26-29 39-22 9-43-14-12-14Z" fill="url(#paint)" stroke-width="12"/>
+            <path d="M0-33-1 4-30-9-8-10Z" stroke="none" fill="#fffaad"/>
+          </g>
+          <g fill="#fff6a2" stroke-width="7"><use href="#spark" x="453" y="2"/><use href="#spark" x="-50" y="205"/></g>
+          <use href="#spark" x="110" y="2" fill="white" stroke="none"/>
+        </g>
+      </svg>
+    </h2>
+    <div class="briefing">
+      <div class="opt-row difficulty">
+        <span><svg class="art ico"><use href="#bolt"/></svg>难度</span>
+        <div class="pills">
+          <button data-diff="0" class="on">普通<span class="classic">（生命 20）</span><small class="art"><svg class="ico" aria-label="生命"><use href="#heart"/></svg>20</small></button>
+          <button data-diff="1">困难<span class="classic">（生命 10）</span><small class="art"><svg class="ico" aria-label="生命"><use href="#heart"/></svg>10</small></button>
+        </div>
       </div>
-    </div>
-    <div class="opt-row">
-      <span>场地</span>
-      <div class="pills">
-        <button data-field="-1" class="on">随机</button>
-        <button data-field="0">场地 0</button>
-        <button data-field="1">场地 1</button>
-        <button data-field="2">场地 2</button>
+      <div class="opt-row stages">
+        <span><svg class="art ico"><use href="#map"/></svg>场地</span>
+        <div class="pills">
+          <button data-field="-1" class="on">
+            <svg class="art" viewBox="0 0 80 44" aria-hidden="true">
+              <path fill="#ffab41" d="M17 13 38 2l24 7 1 20-20 12-24-8Z"/><path d="m17 13 26 8 19-12M43 21v20" fill="#ffe491"/>
+              <path d="M21 14 39 5l19 5-15 9Z" fill="#fff6d6" stroke="none"/>
+              <path d="m28 23 3-2 4 1 1 3-4 2v2m0 4h.1" fill="none" stroke-width="3.6"/>
+              <path d="m49 23 1-1m6 5 1-1M37 12l6-3" stroke-width="4"/><path d="M7 17h6m-3-3v6m54 13h8m-4-4v8"/>
+            </svg>随机</button>
+          <button data-field="0"><span class="classic">场地 0</span>
+            <svg class="art" viewBox="0 0 80 44" aria-hidden="true">
+              <path d="M5 31 35 12 75 26v5L44 43 5 36Z" fill="#7ba950"/><path d="M5 31 35 12 75 26 44 38Z" fill="#cbec76"/>
+              <path d="M26 34Q45 30 38 24T48 17L56 20Q41 22 47 26T37 36Z" stroke="none" fill="#38c9e0"/>
+              <path d="M23 33v-8m35 5v-8" stroke-width="3"/><path d="M24 3 12 20h5L9 28l27-1-7-8 5-1Z" fill="#1eb599"/>
+              <path d="m24 6-6 11 5-2-1 9 7-1Z" fill="#93e882" stroke="none"/>
+              <path d="m57 5-9 14h4l-6 7 23-1-6-7 4-1Z" fill="#75ca66"/><path d="M38 8h5m-3-3v6"/>
+            </svg><span class="art stage-name">松风谷</span></button>
+          <button data-field="1"><span class="classic">场地 1</span>
+            <svg class="art" viewBox="0 0 80 44" aria-hidden="true">
+              <path d="m5 30 35-13 35 10v5L41 43 5 35Z" fill="#b95935"/><path d="m5 30 35-13 35 10-34 11Z" fill="#ffcf77"/>
+              <path d="m20 28 1-10 4-2 3-11h14l3 8 4 1v8l5 6-20 5Z" fill="#f68349"/><path d="m28 5 14 0-3 5-13 1zM21 18l17 2 8-6m-8 6-4 13" fill="#ffe194"/>
+              <path d="M60 29V13m-6 5v5h6l6-2v-5" stroke-width="4" fill="none" stroke="#268466"/><circle cx="58" cy="6" r="4" fill="#ffbd34"/>
+            </svg><span class="art stage-name">赤陶驿</span></button>
+          <button data-field="2"><span class="classic">场地 2</span>
+            <svg class="art" viewBox="0 0 80 44" aria-hidden="true">
+              <path d="m4 30 36-13 36 10v6L41 43 4 35Z" fill="#539cce"/><path d="m4 30 36-13 36 10-35 11Z" fill="#c0f6fd"/>
+              <path d="m12 28 18-24 18 26-17 4Z" fill="#86c5e2"/><path d="M20 18 30 4l10 14-9-4-5 6Z" fill="#fff"/>
+              <path d="M35 32 53 11l16 17-17 6Z" fill="#65a7d6"/><path d="m42 24 11-13 9 10-8-1-5 5-3-4Z" fill="white"/>
+              <path d="M63 3v10m-5-5h10M13 8v6m-3-3h6"/>
+            </svg><span class="art stage-name">星霜岭</span></button>
+        </div>
       </div>
+      <div id="title-best"></div>
+      <div id="title-award" style="display:none">已达成奖章（元帥以上）</div>
+      <div class="cta-row"><button id="title-go" class="primary"><svg class="art ico"><use href="#go"/></svg>开始作战<span class="classic">（Enter / J）</span><kbd class="art">Enter / J</kbd></button></div>
     </div>
-    <div id="title-best"></div>
-    <div id="title-award" style="display:none">已达成奖章（元帥以上）</div>
-    <div class="cta-row"><button id="title-go" class="primary">开始作战（Enter / J）</button></div>
   </div>
 </div>
 
 <div id="result-panel" class="overlay">
   <div class="card">
-    <h2>作战结算</h2>
+    <h2><svg class="art ico" aria-hidden="true"><use href="#cup"/></svg>作战结算 <small class="art">RESULT</small></h2>
     <p class="sub" id="res-mode">NORMAL</p>
     <div class="res-grid">
       <div class="res-cell"><small>得分</small><b id="res-score">0</b></div>
@@ -159,24 +270,35 @@ button.primary { background:var(--accent); color:#1d2024; border-color:var(--acc
       <tbody id="res-board"></tbody>
     </table>
     <div class="cta-row">
-      <button id="res-retry" class="primary">再来一局（J / Enter）</button>
-      <button id="res-title">返回标题（K / X）</button>
+      <button id="res-retry" class="primary">再来一局<span class="classic">（J / Enter）</span><kbd class="art">J / Enter</kbd></button>
+      <button id="res-title">返回标题<span class="classic">（K / X）</span><kbd class="art">K / X</kbd></button>
     </div>
   </div>
 </div>
 
 <div id="help">
-  <b>WASD / 方向键</b> 移动　<b>Shift</b> L 侧移锁朝向　<b>J / Z</b> ○ 机枪・机器人攻击　<b>K / X</b> □ 火箭筒　<b>U</b> △ 手榴弹（长按蓄力）　<b>I / V</b> × 地雷　<b>P</b> 暂停　<b>C</b> 镜头　<b>M</b> 静音　<b>`</b> 调试
+  <div class="art guide">
+    <strong><svg class="ico"><use href="#keys"/></svg>操作指南</strong><button id="guide-close" aria-label="关闭操作指南">×</button>
+    <span><b>WASD / 方向键</b>移动</span><span><b>Shift</b>侧移锁朝向</span>
+    <span><b>J / Z</b>机枪・机器人攻击</span><span><b>K / X</b>火箭筒</span>
+    <span><b>U</b>手榴弹（长按蓄力）</span><span><b>I / V</b>地雷</span>
+    <span><b>P</b>暂停 / 继续</span><span><b>C</b>切换镜头</span>
+    <span><b>M</b>开关声音</span><span><b>`</b>调试信息</span>
+  </div>
+  <div class="art hints"><span><b>WASD</b>移动</span><span><b>Shift</b>侧移</span><span><b>J</b>攻击</span><span><b>K</b>火箭筒</span><span><b>U</b>手榴弹</span><span><b>I</b>地雷</span></div>
+  <span class="classic"><b>WASD / 方向键</b> 移动　<b>Shift</b> L 侧移锁朝向　<b>J / Z</b> ○ 机枪・机器人攻击　<b>K / X</b> □ 火箭筒　<b>U</b> △ 手榴弹（长按蓄力）　<b>I / V</b> × 地雷　<b>P</b> 暂停　<b>C</b> 镜头　<b>M</b> 静音　<b>`</b> 调试</span>
 </div>
+<div class="art" id="pause-flag" hidden>暂停中 <kbd>P</kbd> 继续</div>
 <pre id="debug"></pre>
 
 <aside id="notes">
-  <div class="head"><h2>数据说明</h2><button id="notes-close">关闭</button></div>
-  <p>模型、动作、贴图、音效均由 <code>tools/wars_data.py</code> 从游戏本体导出到 <code>web/data/</code>、<code>assets_png/</code>、<code>audio/</code>，参数取自 <code>data/wars/*.csv</code>。下面按来源分为四组。</p>
+  <div class="head"><h2><svg class="art ico"><use href="#book"/></svg>数据说明</h2><button id="notes-close">关闭</button></div>
+  <p class="art edition"><b>插画版 · 阿岚</b>　本版以原创角色和微缩场景演绎下列玩法，字标、场地插画、战斗仪表和提示均为新绘。下文有关原模型、芯片、复刻位置及未实现界面的记录指<a href="?look=classic">原版对照</a>，并非本版美术来源。</p>
+  <p><span class="art">原版对照中，</span>模型、动作、贴图、音效均由 <code>tools/wars_data.py</code> 从游戏本体导出到 <code>web/data/</code>、<code>assets_png/</code>、<code>audio/</code>，参数取自 <code>data/wars/*.csv</code>。下面按来源分为四组。</p>
 
   <h3>有文件依据</h3>
   <ul>
-    <li>场地与高度图：3 张场地模型（<code>field_00_00</code>…<code>field_02_00</code>）+ 方桌（<code>BG</code>）+ 高度图（<code>field_0N.hmp</code>：高度、属性、法线）+ 每图 6 组刷怪点。模型厘米单位 ÷ 100 即游戏单位（484 采样点全部对齐）。</li>
+    <li>场地与高度图：3 张场地模型（<code>field_00_00</code>…<code>field_02_00</code>）+ 方桌（<code>BG</code>）+ 高度图（<code>field_0N.hmp</code>：高度、属性、法线）+ 每图 6 组刷怪点。模型厘米单位 ÷ 100 即游戏单位。普通难度下小车的药箱权重为 1%，坦克为 3% 或 5%，军卡的四格分别为药箱 18%、三种补给各 21%，还要按下列条件过滤。</li>
     <li>参数表（14 张 CSV）：<code>game / player / bullet / item / medal / rank / grade / field / camera / light / enemy_level / enemy_info / enemy_param / enemy_param_hard</code>。其中生命为普通 20 / 困难 10、危险判定生命 5 / 3、移动速度走 3 / 跑 4 / 机器人 4（单位/秒）、镜头坐标 (0, −15, 15) 与横画角 40 / 43.5 / 15、14:00 日照参数等均直接读表。</li>
     <li>模型与动作：6 套按军衔切换的玩家外观（<code>PC_00</code>…<code>PC_05</code>，18 段动作）、机枪 / 火箭筒模型（<code>PC_obj_00 / 01</code>，枪口定位点 <code>effect00 / efect00</code>）、降落伞（<code>para_open / para_close</code>）、全套敌人 / 道具 / 5 种机器人（<code>robot_00</code>…<code>04</code>）与 C-130 运输机。</li>
     <li>音频与操作图：73 条音频表（<code>0x089b21e8</code>）与 3 首 BGM（<code>bgm06 / bgm06_ex / bgm_result_g</code>）已转为 OGG；操作图 <code>operate01</code> 标明 L 平移、R / ○ 机枪、□ 火箭筒、△ 手榴弹、× 地雷。</li>
@@ -187,19 +309,23 @@ button.primary { background:var(--accent); color:#1d2024; border-color:var(--acc
   <ul>
     <li>场景状态机（<code>0896b788 / 0896b920 / 0896bd08 / 0896bfe0 / 0896c440 / 0896c568</code>）：标题（选难度、场地或随机 <code>rand % 3</code>、选特殊飞行敌概率）→ 开场（第 0 帧布置刷怪组 0、解禁手榴弹 Lv1、30 帧淡入、播 <code>bgm06</code> 与警报 0x11；第 30 帧激活玩家并响 0x13；第 45 帧切战斗）→ 战斗 → 游戏结束（第 0 帧镜头收窄到 15、停 BGM；第 60 帧响 0x42 与 GAME OVER；第 90 帧 60 帧淡出；第 165 帧进结算）→ 结算（播 <code>bgm_result_g</code>、严格大于插入前 5 名、首次达元帥以上置唯一奖章标志并响 0x45、○ 重开 / × 回标题）。</li>
     <li>军衔按<b>分数</b>判定（<code>fcn.0899ef58</code>，19 阶 0..18，表头虽写“撃破数”但代码读的是分数 <code>ST+0x48</code>）：升阶更新外观 <code>PCID</code> 与子弹威力 <code>power</code>，解锁该区间内的武器 / 等级（0 手榴弹 1、1 地雷 1、2 火箭筒 1、3 机枪 2、4 手榴弹 2、5 地雷 2、6 火箭筒 2、7 弹药无限），期间无伤在脚下生成 +1 上限道具（满阶全程无伤生成 +3 上限），<code>power &gt; 0</code>（少尉起）开启特殊飞行敌，响 0x41；评价按分数与难度查 <code>grade.csv</code>（<code>fcn.0899f0e8</code>）。<code>medal.csv</code> 在本 overlay 中为死数据。</li>
+    <li>场地与车辆（<code>0898d358 / 089873f0 / 0897f5c8</code>）：三张高度图共用 0.231 的格距，刷点相对场地模型中心。地面敌人先处理移动和实体接触，再检查中心和世界坐标 ±0.5 的四角；任一点查询失败或属性为 0、23、24，整步退回原位置。</li>
+    <li>军卡额外掉落（<code>08984970 / 089adac8 / 089ad940</code>）：普通道具没中时，第二抽小于 4 尝试生成 4 号机甲，骑乘中或已有机甲则结束；否则独立第三抽小于有效累计权重 + 30 时放出 6 名士兵，间隔 3 帧。每人出场后前 45 帧免受伤害，包括连锁爆炸。只有回复药箱有可破坏标志（<code>089a01c0</code>）。</li>
     <li>敌人等级与刷怪（<code>fcn.0896bfe0 / 08977258 / 089890f8 / 08989d10</code>）：敌人等级按<b>击破数</b>分档（<code>enemy_level</code>），攻击力阶段按分数 12 万 / 15 万提升；每帧在 1 ≤ 存活计入敌人 &lt; 30 时按方位桶选最密方向补刷，31% 概率把该组车辆永久替换为蜘蛛 / 蜜蜂浪潮；特殊飞行敌 90–150 秒循环。</li>
     <li>玩家移动、开场空降、锁敌与武器（<code>fcn.089971d0..0899e380</code>）：地形查 <code>.hmp</code>（属性 0/23 禁行，步兵检测 ±0.3 四角，4 号机器人扩到 r=1..9）；开场 1–42 帧每帧降 1/3、第 30 帧开伞（0x12）、43–87 帧降 1/15、87 帧落地收伞；机枪 6 m 记忆锁定（未冒头的隐躲机枪不算目标，<code>obj+0x0f == 0</code>）、15° 贴地修正、2 s 连射换弹；火箭筒按抛物线解仰角并给 0.2 s 无敌；手榴弹 Lv2 蓄力 3–5 颗扇形抛掷；地雷 Lv2 移动中可边跑边放；受击分小/大伤害与击飞，非危险血量遭致命伤保底留 1 血；濒死提示音 0x25 随闪烁相位过 0.5 触发单次播放（周期 15–60 帧）；地雷布下 2 s 后待机（寿命 30 s），敌人或玩家自己踩上都会引爆（<code>fcn.08971b10</code>）。</li>
-    <li>道具、救援士兵、机器人与运输机（<code>fcn.089a01c0..089adac8 / 0896c930</code>）：敌人掉落查 <code>enemy_param</code> 的四格 [道具 id, %]，一次掷骰依次累加判定；药箱受军衔上限限制（大 &lt; 15、小 &lt; 17，场上至多一个，骑乘时不掉），弹药箱只在已解锁、未满且非无限弹药时掉落，召过运输机前非药箱类权重 ×3/4；道具状态机（<code>fcn.089a19d8 / 089a1b48</code>）：请求同状态或延迟未到只累加帧数，延迟 1 在下一帧切换；拾取（<code>fcn.089a1618</code>）跳过已拾取 / 已破坏的道具；+1 / +3 上限道具等专用动作播完才加上限（<code>fcn.0899d6d0</code>）；破坏目标爆出救援士兵，集满 20（每次 +10、上限 50）召唤 C-130 空投两台机器人（平时 0 / 1 号，最高军衔 3 / 2 号，第 42 / 60 帧投放，落地前按离地高度放大），落地后头顶 <code>get_on</code> 的 IN ▼ 提示按 30 帧三角波浮动（<code>fcn.089a5d88</code>）；搭机器人回 5 血、持续 30 秒、镜头拉宽到 43.5，期间不受任何伤害，按机型发射跟踪导弹 / 扇形火箭 / 胡萝卜弹或铁拳冲刺，结束有 30 帧无敌。每次救援置位 <code>GW+0x341</code>、召唤运输机置位 <code>scene+0x9d</code>，是给 HUD 用的标志（HUD 函数未读，网页版据此让獲救条闪白并贴 Thank you!!，召唤运输机时另给一条文字提示）。</li>
+    <li>道具、救援士兵、机器人与运输机（<code>fcn.089a01c0..089adac8 / 0896c930</code>）：敌人掉落查 <code>enemy_param</code> 的四格 [道具 id, %]，一次掷骰依次累加判定；药箱受军衔上限限制（大 &lt; 15、小 &lt; 17，场上至多一个，骑乘时不掉），弹药箱仅在对应装备已解锁、数量小于 100 且非无限弹药时参与抽取，召过运输机前非药箱类权重 ×3/4；道具状态机（<code>fcn.089a19d8 / 089a1b48</code>）：请求同状态或延迟未到只累加帧数，延迟 1 在下一帧切换；拾取（<code>fcn.089a1618</code>）跳过已拾取 / 已破坏的道具；+1 / +3 上限道具等专用动作播完才加上限（<code>fcn.0899d6d0</code>）；破坏目标爆出救援士兵，集满 20（每次 +10、上限 50）召唤 C-130 空投两台机器人（平时 0 / 1 号，最高军衔 3 / 2 号，第 42 / 60 帧投放，落地前按离地高度放大），落地后头顶 <code>get_on</code> 的 IN ▼ 提示按 30 帧三角波浮动（<code>fcn.089a5d88</code>）；搭机器人回 5 血、持续 30 秒、镜头拉宽到 43.5，期间不受任何伤害，按机型发射跟踪导弹 / 扇形火箭 / 胡萝卜弹或铁拳冲刺，结束有 30 帧无敌。救援达标时原版从镜头注视点右侧 10.25、上方 5 处向左横飞，每秒 6 个单位，两次投放会按边缘地形提前或延后（<code>0896c9e8 / 089a6aa0</code>）。普通救援置位 <code>GW+0x341</code>，图标飞抵计数条后闪白 15 帧；召唤运输机置位 <code>scene+0x9d</code> 才触发 Thank you!! 气泡，持续 90 帧，首尾各 7 帧展开、收起（<code>08992c18 / 08990008 / 08991a30</code>）。</li>
     <li>光照与镜头（EBOOT <code>088910bc</code> / <code>089757d8</code>）：14:00 太阳方向 (−0.4879, +0.8296, +0.2714) 逐顶点光照、无伽马校正；镜头固定 (0, 15, 15) 纯平移与 0.15 遊び領域（高宽比 0.5625 × √2）。</li>
     <li>武器挂接（EBOOT <code>fcn.088561dc / 088596d0 / 0885a2a0</code>）：名字带 “9” 的武器节点绑定到同名前缀的手骨，世界矩阵 = 武器静止世界 × 手骨静止世界⁻¹ × 手骨当前，也就是始终贴在手骨上；网页版做成手骨的子节点加绑定姿势逆矩阵，枪口离手 0.53 m 且运动中不变。</li>
   </ul>
 
   <h3>我补的规则（未读到或为网页适配的部分）</h3>
   <ul>
+    <li>地面残骸：击破后 0.4 秒停止冒烟并开始缩小，0.8 秒移除模型，让掉落物露出来。刷怪占位仍保留 20 秒，飞行单位沿用原时序。</li>
+    <li>车辆贴地：场地模型中心按原点处理；极少数四角无效的车辆出生点就近找支撑。车身按轮缘采样拟合斜坡，贴边时只向内收显示模型和阴影，不放大碰撞半径。插画版的物品悬浮标签、拾取弹字也属于网页适配。</li>
     <li>空降期间免伤：反编译确认原版 <code>fcn.0899dec8</code> 在空降（状态 1）时没有免伤保护，容易出现半空被打的毛刺；网页版在 <code>hitTest / takeHit</code> 额外加了 <code>state === 1</code> 免伤。</li>
     <li>补刷提示音节流：原版 <code>fcn.08977258</code> 在 1 ≤ 存活 &lt; 30 时每帧调用补刷并响 0x26；网页版在未刷出敌人时不通知方向，并对 0x26 加了 2 秒冷却防叠音。</li>
     <li>键位与存盘：键盘映射（WASD / Shift / J K U I / Enter / P / C / M / `）；前 5 名记录与奖章标志存在浏览器 <code>localStorage</code>；重开时清空世界再布置刷怪组 0（原版逐对象调虚表 +0x28 复位，未细读每类子对象）。</li>
-    <li>2D HUD（<code>wars/hud.js</code>）：照实拍帧放的有生命条、獲救条、更新中 ▶（原版常驻）、Score / Best、右上角的臂章 + “Lv. n”（n = 军衔阶数，开局 1，第一次升阶变 2；臂章旁的“Lv.”字样原版有自己的字模、没找到，用系统字体写）、BOM / GUN / MINE 武器栏（数量右缘在栏内 52 像素处）与昇格横幅。其余是我定的：血条的分段刻度，心形与星形用色相旋转改成红 / 橙，Score / Best 标签的着色，分数跳字（每帧追上差距的 1/8），Thank you!! 贴在獲救条下方 50 帧（前 8 帧獲救条闪白），有待救士兵时獲救条闪动，BAZ 武器栏的位置（实拍里没见过），武器栏标题的配色（GUN 粉、MINE 青、BOM 绿照实拍，BAZ 按芯片原图取粉紫），BATTERY 电量条的位置，机器人武器栏与机型的对应（4 号 PUNCH、0 / 3 号 MISSILE、1 / 2 号 BAZ ×6），增援提示贴在画面上方居中，一次升多阶时解锁通知多于两条就把横幅整体上移，解锁事件对应 <code>menuchip08</code> 的哪一行（按顺序与含义：0–6 号解锁 = 0–6 行，弹药无限 = 9 行，攻擊力UP = 8 行，+1 / +3 上限 = 10 / 11 行），敌血条出现的时机（掉血后 90 帧或被机枪锁定中，贴在模型顶上；样子照实拍的浅蓝短条），破纪录时 Best 闪动，左下角的击破 / 敌 Lv / 时间 / 下一阶分数小字，纸片人头上的 HELP 气泡只给离玩家最近的 3 个（实拍里纸片人旁没看到大气泡），以及页面文字里的军衔名改用繁中芯片上的写法（下士 / 中士 / 上士…；参数表里是日文的 伍長 / 軍曹 / 曹長）。标题与结算界面仍是 HTML。</li>
+    <li>2D HUD（<code>wars/hud.js</code>）：照实拍帧放的有生命条、獲救条、更新中 ▶（原版常驻）、Score / Best、右上角的臂章 + “Lv. n”（n = 军衔阶数，开局 1，第一次升阶变 2；臂章旁的“Lv.”字样原版有自己的字模、没找到，用系统字体写）、BOM / GUN / MINE 武器栏（数量右缘在栏内 52 像素处）与昇格横幅。其余是我定的：血条的分段刻度，心形与星形用色相旋转改成红 / 橙，Score / Best 标签的着色，分数跳字（每帧追上差距的 1/8），普通救援直接闪白而不等待图标飞入，满档气泡用中文“谢谢你！”（经典版保留 Thank you!!）；空投开始和落地的文字横幅、跟随视角下指向最近屏外机甲的箭头是网页新增提示，有待救士兵时獲救条闪动，BAZ 武器栏的位置（实拍里没见过），武器栏标题的配色（GUN 粉、MINE 青、BOM 绿照实拍，BAZ 按芯片原图取粉紫），BATTERY 电量条的位置，机器人武器栏与机型的对应（4 号 PUNCH、0 / 3 号 MISSILE、1 / 2 号 BAZ ×6），增援提示贴在画面上方居中，一次升多阶时解锁通知多于两条就把横幅整体上移，解锁事件对应 <code>menuchip08</code> 的哪一行（按顺序与含义：0–6 号解锁 = 0–6 行，弹药无限 = 9 行，攻擊力UP = 8 行，+1 / +3 上限 = 10 / 11 行），敌血条出现的时机（掉血后 90 帧或被机枪锁定中，贴在模型顶上；样子照实拍的浅蓝短条），破纪录时 Best 闪动，左下角的击破 / 敌 Lv / 时间 / 下一阶分数小字，纸片人头上的 HELP 气泡只给离玩家最近的 3 个（实拍里纸片人旁没看到大气泡），以及页面文字里的军衔名改用繁中芯片上的写法（下士 / 中士 / 上士…；参数表里是日文的 伍長 / 軍曹 / 曹長）。标题与结算界面仍是 HTML。</li>
     <li>画面与手感细节：12 个锁敌准星；受击红边闪光（<code>sceneFx</code>）、受击明暗染色、落地黑圆阴影、方桌 <code>floor_bake</code> UV 与透明叠加、横画角按窗口换算、背景色、步兵贴体滑行、武器按动作显隐、机枪/火箭/榴弹/机器人发射微偏移、瞄准眼高 0.9、铁拳 60° 判定锥与音效 0x30、胡萝卜导弹共用 <code>robot_missile_ninjin</code> 模型、独立随机种子 <code>0x5eed</code>、以及游戏结束/离开结算时手动停播 BGM。</li>
     <li>骑乘：机器人动作段（wait / run / attack）的切换时机、士兵的座位点 <code>pc_position</code> 与朝向、机器人发射点高度 0.8、IN ▼ 提示的大小与高度都是我定的；0 / 2 / 3 号机器人模型没有 attack 动作段，开火时不换动作。</li>
   </ul>
@@ -208,7 +334,7 @@ button.primary { background:var(--accent); color:#1d2024; border-color:var(--acc
   <ul>
     <li>标题排行榜贴片 / 结算的数字字体与排版（仍是 HTML 表格和卡片）；HUD 里没用到的芯片（<code>menuchip04</code> 的备用武器栏、<code>menuchip05</code> 的青色数字与“機械破”、<code>menuchip12</code> 的 WARNING、<code>menuchip13</code>–<code>15</code> 的白块 / 图标 / 白条、<code>haikei00</code>、濒红 <code>eff_neardeath</code>）；原版各提示逐帧的出现时序与音效对应（只对齐了位置和内容）。</li>
     <li><code>bgm06_ex</code>（原版代码未见调用）、暂停内嵌菜单与“How to Play”说明页、环境雾与夜间街灯（14:00 本来关闭）、以及 <code>medal.csv</code>（原版为未启用死数据）。</li>
-    <li>未追溯的细节：机器人能否被子弹打中（虚表 +0x2c = <code>089a6348</code> 未反编译，网页版设为不可击中）、救援士兵气泡提示的粒子发射器、金币爆发的第二个随机数发生器与机枪 / 手榴弹散布的种子（网页版自定）。</li>
+    <li>未追溯的细节：机器人能否被子弹打中（虚表 +0x2c = <code>089a6348</code> 未反编译，网页版设为不可击中）、救援士兵气泡提示的粒子发射器、额外金币标志的触发条件与跨游戏代币存档、机枪 / 手榴弹散布的种子（网页版自定）。</li>
   </ul>
 </aside>
 
@@ -217,6 +343,51 @@ button.primary { background:var(--accent); color:#1d2024; border-color:var(--acc
   if (location.protocol === 'file:') {
     document.getElementById('status').textContent = '这个文件不能直接双击打开';
     document.getElementById('boothint').innerHTML = '浏览器不允许 file:// 地址的网页加载脚本模块和数据。先双击工作区根目录的 <b>start_preview.cmd</b>（弹出的窗口保持打开），再点这里：<a href="http://127.0.0.1:8765/web/wars.html">http://127.0.0.1:8765/web/wars.html</a>';
+  }
+</script>
+<script>
+  if (document.documentElement.classList.contains('illustrated')) {
+    const byId = id => document.getElementById(id);
+    const watch = (el, options, refresh) => {
+      new MutationObserver(refresh).observe(el, options);
+      refresh();
+    };
+    // The game owns these labels (including keyboard toggles). Project them onto the icon strip.
+    for (const id of ['mute', 'pause', 'cam']) {
+      const button = byId(id), glyph = button.nextElementSibling.querySelector('use');
+      watch(button, { childList: true }, () => {
+        button.title = button.textContent;
+        const alt = /继续|关|自由/.test(button.title);
+        button.classList.toggle('active', alt);
+        if (id === 'mute') glyph.setAttribute('href', alt ? '#silent' : '#speaker');
+        if (id === 'pause') {
+          glyph.setAttribute('href', alt ? '#play' : '#hold');
+          byId('pause-flag').hidden = !alt;
+        }
+      });
+    }
+    const guide = byId('help'), keys = byId('controls-key'), settings = byId('settings'), notes = byId('notes');
+    function popover(which) {
+      guide.classList.toggle('expanded', which === keys);
+      for (const button of [keys, settings]) button.setAttribute('aria-expanded', String(button === which));
+    }
+    for (const button of [keys, settings]) button.onclick = () => popover(button.getAttribute('aria-expanded') === 'true' ? null : button);
+    byId('guide-close').onclick = () => popover(null);
+    document.addEventListener('pointerdown', e => {
+      if (!e.target.closest('#help,#controls-key,#settings,#settings-panel')) popover(null);
+      if (!e.target.closest('#notes,#note')) notes.classList.remove('on');
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') popover(null); });
+    byId('start').addEventListener('click', () => popover(null));
+    watch(byId('hud'), { attributes:true, attributeFilter:['class'] }, () => popover(null));
+    for (const b of document.querySelectorAll('.pills button')) {
+      watch(b, { attributes:true, attributeFilter:['class'] }, () => b.setAttribute('aria-pressed', String(b.classList.contains('on'))));
+      if (+b.dataset.field >= 0) byId('field').options[1 + Number(b.dataset.field)].textContent = b.querySelector('.stage-name').textContent;
+    }
+    byId('start').textContent = '重新开始';
+    byId('note').title = '数据说明';
+    byId('boot').querySelector('h2').textContent = '立体模型大作战';
+    if (location.protocol !== 'file:') byId('boothint').textContent = '正在布置微缩沙盘…';
   }
 </script>
 <script type="module" src="./wars/main.js"></script>

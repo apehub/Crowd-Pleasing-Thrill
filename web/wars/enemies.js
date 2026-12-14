@@ -1,7 +1,8 @@
 // 立體模型大作戰 (wars) -- enemy tables, spawning (fcn.08988400 / 089890f8 / 08989d10), state machine (fcn.0897bdd0..0897d0e0),
 // movement / patrol (fcn.0897d690 / 0897dce8 / 0897e378), attacks (MG, bazooka, missile), damage and 誘爆 chain death.
 import * as THREE from 'three';
-import { G, FPS, DEG, TAU, LIMIT, clamp, wrap, model, solid, tmpA, tmpB, tmpC } from './common.js';
+import { G, FPS, DEG, TAU, LIMIT, clamp, wrap, model, tmpA, tmpB, tmpC, illustrated } from './common.js';
+import { dressEnemy } from './fleet.js';
 import { scene, se, stopSe, loadGLB, Actor } from './render.js';
 import { Obj, B, Tracer, Rocket, Missile, matrixAt, addScore, overlap } from './objects.js';
 
@@ -114,6 +115,64 @@ const dirToYaw = (dx, dz) => Math.atan2(dx, dz);
 const randRange = (a, b) => a + G.rng.unit() * (b - a);
 const randIntRange = (a, b) => Math.floor(randRange(a, b + 0.999));
 
+// A handful of authored reinforcement points straddle the apron or an internal island.
+// Find support once, without skipping the spawn, rerolling it, or stranding it on an invalid cell.
+function settleSpawn(pos) {
+  const t = G.terrain;
+  if (t.enemyGround(pos.x, pos.z)) return;
+  const x = pos.x, z = pos.z;
+  for (let r = t.cell; r < 3; r += t.cell) {
+    for (let k = 0; k < 16; k++) {
+      const a = k * TAU / 16, nx = x + r*Math.cos(a), nz = z + r*Math.sin(a);
+      if (t.enemyGround(nx, nz)) { pos.set(nx, pos.y, nz); return; }
+    }
+  }
+}
+
+// The PSP's four probes are closer together than the wheels on the new miniatures.
+// Keep the visual chassis on the tabletop without inflating the logical hit sphere.
+const groundUp = new THREE.Vector3(), groundSide = new THREE.Vector3(), groundFwd = new THREE.Vector3();
+const groundBasis = new THREE.Matrix4(), contacts = new Float32Array(10);
+function seatVehicle(o) {
+  const t = G.terrain, {left,right,near,far} = t.surface, {x:w,z:l} = o.chassis;
+  const mesh = o.actor.obj, cache = o.chassis;
+  // The board is static. Waiting vehicles and long-lived wrecks can reuse their support plane.
+  if (cache.mesh === mesh && cache.x0 === o.pos.x && cache.z0 === o.pos.z && cache.yaw === o.yaw) return;
+  cache.mesh = mesh; cache.x0 = o.pos.x; cache.z0 = o.pos.z; cache.yaw = o.yaw;
+  const s = Math.sin(o.yaw), c = Math.cos(o.yaw);
+  const dx = Math.abs(c)*w + Math.abs(s)*l + .08, dz = Math.abs(s)*w + Math.abs(c)*l + .08;
+  const x = clamp(o.pos.x, left+dx, right-dx), z = clamp(o.pos.z, near+dz, far-dz);
+  const g = t.ground(x,z);
+  if (!g) return;
+  // Blend the normal with a plane fitted to both tracks. Ignore drops off a ledge;
+  // a single raised detail must not stand the whole model on end.
+  const half = w*.9, step = l*.46;
+  let across = 0, along = 0;
+  for (let i=0; i<10; i++) {
+    const a = i<5 ? -1 : 1, b = i%5-2, u = a*half, v = b*step;
+    const h = t.height(x+c*u+s*v,z-s*u+c*v);
+    const rise = contacts[i] = clamp(h-g.y, -.45, .55);
+    across += a*rise; along += b*rise;
+  }
+  across /= 10*half; along /= 20*step;
+  groundUp.set(.8*(-c*across-s*along)+.2*g.nx, 1, .8*(s*across-c*along)+.2*g.nz).normalize();
+  groundFwd.set(s, 0, c);
+  groundSide.crossVectors(groundUp,groundFwd).normalize();
+  groundFwd.crossVectors(groundSide,groundUp);
+  groundBasis.makeBasis(groundSide,groundUp,groundFwd);
+  let lift = 0;
+  for (let i=0; i<10; i++) {
+    const u = i<5 ? -half : half, v = (i%5-2)*step;
+    lift = Math.max(lift, contacts[i]-u*groundSide.y-v*groundFwd.y);
+  }
+  mesh.position.set(x, g.y+Math.min(lift,.4), z);
+  mesh.quaternion.setFromRotationMatrix(groundBasis);
+  if (o.shadow) {
+    o.shadow.position.set(x,g.y+.04,z);
+    o.shadow.quaternion.copy(mesh.quaternion);
+  }
+}
+
 // ---------- Enemy ----------
 export class Enemy extends Obj {
   constructor(modelId, lv, col, pos, yaw) {
@@ -152,8 +211,11 @@ export class Enemy extends Obj {
       spiderSteps: 0, beeCount: 0, beeHover: 0, beeSlot: 0, beeDir: new THREE.Vector3(0, 0, 1),
       fxSlots: [], delayed: [], loopOn: false,
     });
+    // Wheel/track footprint, not the upper assembly or its overhang. Display support only.
+    this.chassis = modelId >= 1 && modelId <= 3 ? { x: hx, z: modelId === 2 ? -b[0][2] : hz } : null;
     this.pos.copy(pos);
-    this.pos.y = G.terrain.height(pos.x, pos.z);
+    if (this.chassis) settleSpawn(this.pos);
+    this.pos.y = G.terrain.height(this.pos.x, this.pos.z);
     this.prev.copy(this.pos);
     this.home.copy(this.pos);
 
@@ -162,6 +224,7 @@ export class Enemy extends Obj {
       this.actor = new Actor(gltfs[liveKey], { once });
       scene.add(this.actor.obj);
       this.turretNode = this.findTurretNode(this.actor.obj);
+      if (illustrated) dressEnemy(this.actor, modelId, lv, col, false, b);
       this.playClip('wait', 0);
     }
     this.shadow = makeShadow(info.shadowCode, info.shadowScale);
@@ -624,7 +687,7 @@ export class Enemy extends Obj {
       addScore(this.param.score);
       G.fx.pop(String(this.param.score), this.centre(), SCORE_COLORS[this.param.scoreCol] || SCORE_COLORS[0]);
       if (this.counted && G.addKill) G.addKill(this.kind, this.deathKind);
-      if (ground) this.doDrop();
+      if (ground || bee) this.doDrop();                         // 0897d2ac: even the bee consumes an empty roll
     }
     if (this.stateFrame === 3) this.sympatheticBlast();         // 誘爆
     if (this.stateFrame === 20 && this.flying && this.kind !== 0x1b && !bee) {
@@ -632,7 +695,17 @@ export class Enemy extends Obj {
       G.fx.effect(7, matrixAt(this.centre()), 1.2);
       this.burstDebris();
     }
-    if (this.stateFrame === 240) this.clearFx();
+    // Clear the picture as the loot lands, but keep the original spawn reservation.
+    if (this.stateFrame === (this.flying ? 240 : 12)) this.clearFx();
+    if (!this.flying && this.actor && this.stateFrame >= 12) {
+      const t = (this.stateFrame - 12) / 12;
+      if (t < 1) this.actor.obj.scale.setScalar(1 - t*t*(3 - 2*t));
+      else {
+        scene.remove(this.actor.obj);
+        this.actor = this.turretNode = null;
+        if (this.chassis) this.chassis.mesh = null;
+      }
+    }
     if (this.stateFrame >= 600) this.dead = true;               // 20 s corpse blocks spawn point, then removed
   }
 
@@ -643,6 +716,10 @@ export class Enemy extends Obj {
     if (!g) return;
     const clips = g.animations.map(c => c.name.split('/').pop());
     this.actor = new Actor(g, { once: clips });
+    if (illustrated) {
+      const b = model(modelFolder(this.modelId, this.showLv), this.deadKey).bounds;
+      dressEnemy(this.actor, this.modelId, this.lv, this.col, true, b);
+    }
     scene.add(this.actor.obj);
     if (clips.length) this.actor.play(clips[0], 0);
     const dc = this.info.deadColor;
@@ -700,32 +777,26 @@ export class Enemy extends Obj {
       if (--this.delayed[i].delay <= 0) { const d = this.delayed.splice(i, 1)[0]; if (!this.gone) d.run(); }
     }
 
-    // movement + terrain bounds (ground units stay on solid cells)
-    if (this.vel.lengthSq() > 1e-8) {
-      const nx = clamp(this.pos.x + this.vel.x, -LIMIT + 1, LIMIT - 1);
-      const nz = clamp(this.pos.z + this.vel.z, -LIMIT + 1, LIMIT - 1);
-      if (this.flying) {
-        this.pos.x = nx; this.pos.z = nz;
-      } else {
-        const g = G.terrain.ground(nx, nz);
-        if (solid(g)) { this.pos.x = nx; this.pos.z = nz; this.pos.y = g.y; }
-        else this.vel.set(0, 0, 0);
-      }
-    }
+    // 0897f5c8: validate the combined move, including contact resolution, before committing XYZ.
+    let nx = clamp(this.pos.x + this.vel.x, -LIMIT + 1, LIMIT - 1);
+    let nz = clamp(this.pos.z + this.vel.z, -LIMIT + 1, LIMIT - 1);
 
     // solid body push-out (vt+0x14)
     if (this.solidBody()) {
       for (const o of G.world.list) {
         if (o === this || !(o instanceof Enemy) || !o.solidBody()) continue;
-        const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z;
+        const dx = nx - o.pos.x, dz = nz - o.pos.z;
         const minD = this.radius + o.radius, d2 = dx * dx + dz * dz;
         if (d2 > 1e-6 && d2 < minD * minD) {
           const d = Math.sqrt(d2), push = (minD - d) * 0.5;
-          this.pos.x += (dx / d) * push; this.pos.z += (dz / d) * push;
+          nx += (dx / d) * push; nz += (dz / d) * push;
         }
       }
-      const g = G.terrain.ground(this.pos.x, this.pos.z);
-      if (g) this.pos.y = g.y;
+    }
+    if (this.flying) this.pos.set(nx, this.pos.y, nz);
+    else if (nx !== this.pos.x || nz !== this.pos.z) {
+      const g = G.terrain.enemyGround(nx, nz);
+      if (g) this.pos.set(nx, g.y, nz);
     }
 
     // attack mode timers (mode 4 MG, 5 bazooka, 6 lightning)
@@ -783,11 +854,15 @@ export class Enemy extends Obj {
 
   syncVisual() {
     if (this.actor) {
-      this.actor.obj.position.set(this.pos.x, this.pos.y + this.riseY, this.pos.z);
-      this.actor.obj.rotation.set(0, this.yaw, 0);
+      if (this.chassis) seatVehicle(this);
+      else {
+        this.actor.obj.position.set(this.pos.x, this.pos.y + this.riseY, this.pos.z);
+        this.actor.obj.rotation.set(0, this.yaw, 0);
+      }
       if (this.turretNode) this.turretNode.rotation.y = wrap(this.turretYaw - this.yaw);
+      this.actor.paintMotion?.(this);
     }
-    if (this.shadow) {
+    if (this.shadow && !this.chassis) {
       const gy = G.terrain.height(this.pos.x, this.pos.z);
       this.shadow.position.set(this.pos.x, gy + 0.04, this.pos.z);
       this.shadow.rotation.y = this.yaw;
@@ -838,9 +913,7 @@ export class Spawner {
     this.groups = field.spawns.map(g => g.map(p => ({ type: p[0], pos: new THREE.Vector3(p[1], p[2], p[3]), face: p[4] })));
     this.tier = 0; this.lastGroup = 0;
     this.specialOn = false; this.specialTimer = 150; this.enabled = true; this.seCooldown = 0;
-    const cx = -(field.origin[0] + field.size[0] * field.cell * 0.5);
-    const cz = field.origin[1] + field.size[1] * field.cell * 0.5;
-    this.center.set(cx, 0, cz);
+    this.center.set(-field.center[0], 0, field.center[1]);
 
     // Special flyer type fixed for the whole run (0x89ae3d8, fcn.0896b920)
     const r = G.rng.percent();

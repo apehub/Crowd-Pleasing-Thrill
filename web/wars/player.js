@@ -4,7 +4,8 @@
 // missiles) / 0899b3d0 (robot bazooka) / 0899e380 (punch), damage fcn.0899dfa0, riding fcn.0899dbd0 / 0899dd40, life / ammo
 // fcn.0899d8a0 / 0899d920, levels fcn.0899d5d0.
 import * as THREE from 'three';
-import { G, FPS, DEG, TAU, clamp, row, model, passable, pad, BIT, Rng, V } from './common.js';
+import { G, FPS, DEG, TAU, clamp, row, model, passable, pad, BIT, Rng, V, illustrated } from './common.js';
+import { dressRobot } from './fleet.js';
 import { scene, cam, se, loadGLB, Actor, tidy } from './render.js';
 import { Obj, B, sphere, overlap, Tracer, Rocket, Grenade, Landmine, Missile, matrixAt, nodeHalf } from './objects.js';
 import { pickUp, touchBodies, robotGltf } from './items.js';
@@ -47,9 +48,13 @@ export function initPlayerTable() {
 }
 
 const gltfs = { pc: [], rifle: null, bazooka: null, para: null };
+let makeCostume = null;
 export async function loadPlayer(progress) {
   const one = (folder, name) => { const m = model(folder, name); return m ? loadGLB(m.file) : null; };
   const jobs = [];
+  if (illustrated) {
+    jobs.push(import('./scout-game.js').then(m => { makeCostume = m.scoutCostume; }));
+  }
   for (let i = 0; i < 6; i++) jobs.push(one('data/wars/pc', 'PC_0' + i).then(g => { gltfs.pc[i] = g; }));
   jobs.push(one('data/wars/pc', 'PC_obj_01').then(g => { gltfs.rifle = g; }));     // slot 0, "minimi" (table 0x89b03d8 = [1, 0])
   jobs.push(one('data/wars/pc', 'PC_obj_00').then(g => { gltfs.bazooka = g; }));   // slot 1
@@ -72,6 +77,7 @@ export class Soldier extends Obj {
     this.para = new Actor(gltfs.para, { once: ['para_open', 'para_close'] });
     this.para.obj.visible = false; scene.add(this.para.obj);
     this.actor = null; this.motionId = -1; this.bot = null; this.hand = null;
+    this.costume = makeCostume?.(this.para, this.shadow);
     this.setLook(0);
     this.reset();
   }
@@ -87,6 +93,7 @@ export class Soldier extends Obj {
     this.hand = a.obj.getObjectByName(HAND) || a.obj;
     this.rifle = this.arms(gltfs.rifle, 'efect00', a);
     this.bazooka = this.arms(gltfs.bazooka, 'effect00', a);
+    this.costume?.attach(this);   // after measuring the unchanged logical rig
     scene.add(a.obj);
     if (old && id >= 0) {                     // the rank changed in the middle of a motion: the new model carries on in it
       this.motionId = -1; this.motion(id, looping);
@@ -577,6 +584,7 @@ export class Soldier extends Obj {
       if (this.bot) scene.remove(this.bot.obj);
       const clip = 'robot_0' + kind + '_attack', once = robotGltf(kind).animations.some(c => c.name.split('/').pop() === clip) ? [clip] : [];
       this.bot = new Actor(robotGltf(kind), { once }); this.botKind = kind;
+      if (illustrated) dressRobot(this.bot, kind, model('data/wars/robot', 'robot_0' + kind).bounds);
       this.bot.obj.scale.setScalar(ROBOT);
       this.seat = this.bot.obj.getObjectByName('pc_position');
     }
@@ -660,6 +668,7 @@ export class Soldier extends Obj {
     const armed = !riding && this.state !== 1;   // which action shows which weapon is mine
     this.rifle.root.visible = armed && (this.action < 3 || this.action === 5);
     this.bazooka.root.visible = armed && this.action === 6;
+    this.costume?.update(this);
     o.updateMatrixWorld(true);
     if (this.rifle.muzzle) this.rifle.muzzle.getWorldPosition(this.muzzleR).sub(this.pos); else this.muzzleR.set(0, EYE, 0);
     if (this.bazooka.muzzle) this.bazooka.muzzle.getWorldPosition(this.muzzleB).sub(this.pos); else this.muzzleB.set(0, EYE, 0);

@@ -93,7 +93,11 @@ def field(n):
     with open(full(rel), 'rb') as fh:
         b = fh.read()
     ox, oz, nx, nz = struct.unpack_from('<ffii', b, 0)
-    cell = 99.2 / (nx - 1)
+    # fcn.0898d358 reads the same f32 for all maps. Their sample counts include
+    # different margins, not three rescalings of the same 99.2 m rectangle.
+    with open(full(OVL), 'rb') as ovl:
+        ovl.seek(0x089af3c0 - 0x0896b200)
+        cell, = struct.unpack('<f', ovl.read(4))
     h = np.frombuffer(b, '<f4', nx * nz, 16).reshape(nx, nz).astype(np.float64)
     at = np.frombuffer(b, 'u1', nx * nz, 16 + 4 * nx * nz).reshape(nx, nz)
     nm = np.frombuffer(b, 'i1', nx * nz * 3, 16 + 5 * nx * nz).reshape(nx, nz, 3)
@@ -101,8 +105,9 @@ def field(n):
     hs = 2.0 ** np.floor(np.log2(32000.0 / max(abs(lo), abs(hi))))   # heights as int16, h = v / hs
     c0, c1 = cells(ox, nx, cell)
     r0, r1 = cells(oz, nz, cell)
-    cx = ox + 0.5 * ((nx - 1) * cell)
-    cz = oz + 0.5 * ((nz - 1) * cell)
+    # 089873f0 adds the stage model centre, not the midpoint of the HMP file.
+    # The three field models are placed at the origin (0898c278 / 0885792c).
+    cx = cz = 0.0
     return dict(file=rel, origin=[ox, oz], center=[round(cx, 5), round(cz, 5)], size=[nx, nz], cell=cell,
                 heightRange=[lo, hi], hs=hs, cols=[c0, c1], rows=[r0, r1],
                 h=encode(np.round(h[c0:c1, r0:r1] * hs).astype('<i2')),

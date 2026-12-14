@@ -5,12 +5,15 @@
 // grenade, mine}, ammo {bazooka, grenade, mine}, infinite, flags (per-frame HUD flags), powGauge, heal(v), gainMaxLife(v, frames),
 // addAmmo(name, v), tickBonus(), ride(kind) -> bool.
 import * as THREE from 'three';
-import { G, DEG, clamp, row, model, Rng, tmpA, tmpB, tmpC } from './common.js';
+import { G, DEG, clamp, row, model, Rng, tmpA, tmpB, tmpC, illustrated } from './common.js';
+import { dressRobot, dressPlane } from './fleet.js';
+import { dressItem, signal, survivor } from './supplies.js';
 import { scene, camera, cam, se, stopSe, loadGLB, loadTex, PNG10, Actor } from './render.js';
 import { Obj, sphere, overlap, addScore } from './objects.js';
 
 export const ITEM = [];
 const ONCE = ['item00_hakai', 'wars_nomissbonus', 'wars_perfectbonus', 'coin_get00'];   // clips that play a single time
+const SUPPLY = ['药箱', '上限', '手雷', '地雷', '火箭', '金币'];
 const AMMO = { 2: 'grenade', 3: 'mine', 4: 'bazooka' };                                   // item type -> the player's ammo counter
 const gltfs = {};
 const parts = (it, special) => { const p = 'data/' + it.dir.replace(/^\/+/, '') + (special ? it.special : it.model), i = p.lastIndexOf('/'); return [p.slice(0, i), p.slice(i + 1)]; };
@@ -33,8 +36,9 @@ export function initItems() {
                 blink: v[8], vanish: v[9], follow: v[10], breakScore: v[11] });
   }
   heliThreshold = 20;                                         // fcn.0896bd08: scene+0xa0 starts at 20
-  burstRng = new Rng(G.rng ? G.rng.int(0x7fffffff) + 1 : 1);   // the second generator (seed 0x89b6d40) drives the bursts; where the game seeds it was not found
-  DROP_AT = [Math.round(row('player', '輸送ヘリからロボ０落とし時間')[0] * 30), Math.round(row('player', '輸送ヘリからロボ１落とし時間')[0] * 30), 51];
+  burstRng = new Rng(1);                                     // independent 0x089b6d40, initialized at 0x089b3314
+  DROP_AT = [Math.round(row('player', '輸送ヘリからロボ０落とし時間')[0] * 30), Math.round(row('player', '輸送ヘリからロボ１落とし時間')[0] * 30)];
+  DROP_AT.push(Math.trunc((DROP_AT[0] + DROP_AT[1]) / 2));
   HELI_SPEED = row('player', '輸送ヘリの移動速度')[0] / 30;
 }
 export const resetItems = () => { heliThreshold = 20; };
@@ -46,9 +50,14 @@ export async function loadItems(progress) {
   for (let k = 0; k < 5; k++) take('data/wars/robot', 'robot_0' + k);
   take('data/wars/pc_item/c130', 'c130');
   const sprite = t => new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-  jobs.push(loadTex(PNG10 + 'pow/pow.png').then(t => { matPow = sprite(t); }));
-  jobs.push(loadTex(PNG10 + 'menu/hukidashi_help.png').then(t => { matHelp = sprite(t); }));
-  jobs.push(loadTex(PNG10 + 'menu/get_on.png').then(t => { matIn = sprite(t); }));
+  if (illustrated) {
+    matHelp = sprite(signal('救援', '#ffb941'));
+    matIn = sprite(signal('搭乘', '#64efc6'));
+  } else {
+    jobs.push(loadTex(PNG10 + 'pow/pow.png').then(t => { matPow = sprite(t); }));
+    jobs.push(loadTex(PNG10 + 'menu/hukidashi_help.png').then(t => { matHelp = sprite(t); }));
+    jobs.push(loadTex(PNG10 + 'menu/get_on.png').then(t => { matIn = sprite(t); }));
+  }
   await Promise.all(jobs);
   if (progress) progress('道具');
 }
@@ -61,6 +70,18 @@ function sheet(w, h, u0 = 0, v0 = 0, u1 = 1, v1 = 1) {      // u v 0,0 = the top
   return g;
 }
 const POW_CELLS = [0, 1, 2, 3].map(c => sheet(0.5, 0.5, c * 0.25, 0, c * 0.25 + 0.25, 0.25));   // the top row of pow.png: a cheering figure
+const helpSheet = sheet(1.1, .55), rideSheet = illustrated ? sheet(1.24, .62) : sheet(.8, .8);
+const supplyTags = new Map();
+function supplyTag(type) {
+  if (!supplyTags.has(type)) {
+    const map = signal(SUPPLY[type], type === 0 ? '#83ffcf' : '#ffe78e');
+    supplyTags.set(type, new THREE.MeshBasicMaterial({ map, transparent:true, depthTest:false, depthWrite:false }));
+  }
+  const tag = billboard(helpSheet, supplyTags.get(type));
+  tag.renderOrder = 26;
+  scene.add(tag);
+  return tag;
+}
 function billboard(g, mat) { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 6; return m; }
 const face = m => m.quaternion.copy(camera.quaternion);
 let shadMat = null, shadSquare = null, shadRound = null;
@@ -81,7 +102,8 @@ export class Item extends Obj {
   constructor(kind, pos) {
     super();
     const it = ITEM[kind], r = hitRadius(it);
-    Object.assign(this, { kind: kind + 6, camp: 2, counted: false, targetable: 10, itemKind: kind, row: it, scale: it.scale,      // +0x10, +0x18, +0x14
+    // 089a01c0: +0x22 is zero except for medicine. Blasts bypass hitTest, so guard takeHit too.
+    Object.assign(this, { kind: kind + 6, camp: 2, counted: false, targetable: it.type === 0 ? 10 : 0, itemKind: kind, row: it, scale: it.scale,
                           state: 1, stateFrame: 0, next: -1, delay: 0, yaw: 0, actor: null });
     this.radius = r * it.scale * (it.type === 5 ? 0.3 : 1);   // +0x8c collision sphere; the pick-up test itself uses +0x58 (pickR)
     this.pickR = r;
@@ -89,6 +111,10 @@ export class Item extends Obj {
     this.pos.copy(pos); this.prev.copy(pos);
     this.show(false);
     this.shadow = shadow(it.shadow);
+    // Parked wrecks can cover the entire crate. Mark its actual pickup point, not the vehicle origin.
+    this.tag = illustrated && it.vanish ? supplyTag(it.type) : null;
+    if (this.tag) this.tag.visible = false;
+    if (this.actor) this.actor.obj.position.copy(this.pos);
   }
   show(special) {                                             // the model, or the 特殊ファイル the get / break states swap in
     const it = this.row;
@@ -97,12 +123,14 @@ export class Item extends Obj {
     if (!g) return;
     this.actor = new Actor(g, { once: ONCE });
     this.actor.play(special ? it.special : it.model, 0);
+    if (illustrated) dressItem(this.actor, this.itemKind, special);
     this.actor.obj.scale.setScalar(this.scale);
     scene.add(this.actor.obj);
   }
   req(next, delay = 1) { this.next = next; this.delay = delay; }   // fcn.089a19d8, ticked by fcn.089a1b48 (5 frames after a hit)
-  hitTest(s) { return this.state >= 2 && this.state !== 5 && overlap(s, sphere(this.pos, this.radius)); }   // slot 10 + fcn.089a17a0: only once it has landed
-  takeHit() { if (this.state < 2 || this.state === 5) return false; this.req(5, 5); return true; }
+  breakable() { return this.targetable > 0 && (this.state === 2 || this.state === 3); }
+  hitTest(s) { return this.breakable() && overlap(s, sphere(this.pos, this.radius)); }
+  takeHit() { if (!this.breakable()) return false; this.req(5, 5); return true; }
   collect(p) {                                                // slot 13 = fcn.089a1618
     if (this.state === 4 || this.state === 5) return;
     this.req(4);
@@ -111,6 +139,7 @@ export class Item extends Obj {
     else if (r.type === 1) p.gainMaxLife(r.value, clipFrames(r, true));   // fcn.0899d920: applied when the get animation has run
     else if (AMMO[r.type]) p.addAmmo(AMMO[r.type], r.value);
     else if (r.type === 5 && G.stats) G.stats.coins = (G.stats.coins || 0) + 1;
+    if (this.tag) G.fx.pop('拾取' + SUPPLY[r.type], tmpA.copy(p.pos).setY(p.pos.y + 1.1), '#89ffdf');
     se(r.type === 0 || r.type === 1 ? 0x27 : r.type === 5 ? 0x40 : 0x29);
   }
   step() {                                                    // slot 4 = fcn.089a05f8
@@ -151,13 +180,23 @@ export class Item extends Obj {
       // 出現明滅: the game flips the node's scale every frame of the fall; with back faces culled that reads as a flicker, which is what is drawn
       this.actor.obj.visible = !(this.state === 1 && r.blink && !odd) && (this.state !== 3 || odd);
     }
+    if (this.tag) {
+      this.tag.visible = this.state < 4 && (this.state !== 3 || (this.stateFrame % 10) < 7);
+      this.tag.position.copy(this.pos);
+      this.tag.position.y += (this.state === 1 ? .7 : 1.35) + .07 * Math.sin(G.frame * .16);
+      face(this.tag);
+    }
     if (this.shadow) {
       const g = G.terrain.ground(this.pos.x, this.pos.z);
       this.shadow.visible = this.state !== 3 || odd;
       this.shadow.position.set(this.pos.x, (g ? g.y : this.pos.y) + 0.04, this.pos.z);
     }
   }
-  dispose() { if (this.actor) scene.remove(this.actor.obj); if (this.shadow) scene.remove(this.shadow); }
+  dispose() {
+    if (this.actor) scene.remove(this.actor.obj);
+    if (this.shadow) scene.remove(this.shadow);
+    if (this.tag) scene.remove(this.tag);
+  }
 }
 
 // fcn.0899d6d0: the end of every player frame
@@ -195,17 +234,20 @@ export function dropItems(enemy) {
     if (r < total) { chosen = kind; break; }
   }
   if (chosen >= 0) {
-    tmpA.copy(enemy.pos); tmpA.y += 0.5;                      // game: y − 0.5
-    G.world.add(new Item(chosen, tmpA));
+    // Ground drops start at the centre (vt+0x50); flyers use the origin raised by 0.5.
+    const at = enemy.flying ? tmpA.copy(enemy.pos).setY(enemy.pos.y + .5) : enemy.centre();
+    G.world.add(new Item(chosen, at));
     se(ITEM[chosen].type === 0 ? 0x2a : 0x28);
     return;
   }
   if (enemy.kind !== 0x16) return;                            // トラック (model 3): the only source of the robot and of the bursts
-  const r2 = G.rng.percent();
-  if (r2 < 4 && p && p.rideTimer <= 0 && !G.world.list.some(o => o.kind === 0x10 && !o.gone)) {
+  // 08984f1c / 089850b0: a blocked robot roll ends the branch. Otherwise rescue
+  // has its own draw, even when all the eligible weights plus 30 exceed 100.
+  if (G.rng.percent() < 4) {
+    if (!p || p.riding || G.world.list.some(o => o.kind === 0x10 && !o.gone)) return;
     G.world.add(new Robot(4, enemy.pos, { popIn: true }));
     se(0x28);
-  } else if (r2 < total + 30) burst(enemy.pos);               // 0x89aed38 = 30
+  } else if (G.rng.percent() < total + 30) burst(enemy.pos);
 }
 
 // ---------- the rescued soldiers a truck leaves (the "coin" of the code) ----------
@@ -219,9 +261,11 @@ export class Pow extends Obj {
   centre() { return tmpC.copy(this.pos).setY(this.pos.y + 0.3); }
   shapeOf() { return sphere(this.centre(), this.radius); }
   hitTest(s) { return this.state === 1 && this.noHit < 1 && this.dying < 1 && overlap(s, this.shapeOf()); }   // fcn.089ad940: 45 frames safe
-  takeHit(d) {                                                // HP 1: any hit is the end, five frames later
+  takeHit(d) {                                                // 089ad940: +0x90 protects against chain blasts as well
+    if (this.noHit > 0 || this.gone) return false;
     this.hp -= d.damage;
     if (this.hp <= 0) this.dying = 5;
+    return true;
   }
   leave() { this.dead = true; se(0x2d); }                     // 089ad188: the pick-up effect and sound
   glide() {                                                   // 089ad1c8: 0.05 a frame toward the resting point, zig-zagging
@@ -247,8 +291,9 @@ export class Pow extends Obj {
       this.rest.copy(this.origin).add(tmpB.set(Math.cos(this.angle) * d, 0, Math.sin(this.angle) * d));
       se(0x2c);
       this.state = 1;
-      this.fig = billboard(sheet(0.5, 0.5, 0, 0, 0.25, 0.25), matPow); scene.add(this.fig);   // the figure (the game animates it as a particle:
-      this.tag = billboard(sheet(1.1, 0.55), matHelp); scene.add(this.tag);                 // its emitter was not read; size and placing are mine)
+      this.fig = illustrated ? survivor() : billboard(POW_CELLS[0], matPow);
+      this.tag = billboard(helpSheet, matHelp);
+      scene.add(this.fig, this.tag);
     } else {
       this.glide();
       if (this.dying > 0) { if (--this.dying < 1) this.leave(); }
@@ -259,8 +304,10 @@ export class Pow extends Obj {
     this.timer++;
     if (!this.fig) return;
     const s = this.spin > -5 ? 0.5 - this.spin * 0.1 : 1;     // fcn.089aca18: back from half size over the five frames after the wrap
-    this.fig.position.copy(this.pos); this.fig.position.y += 0.25 * s; this.fig.scale.setScalar(s); face(this.fig);
-    this.tag.position.copy(this.pos); this.tag.position.y += 0.5; this.tag.scale.setScalar(s); face(this.tag);   // 0x89b1c58: half a unit up
+    this.fig.position.copy(this.pos); this.fig.scale.setScalar(s);
+    if (illustrated) this.fig.wave(this.timer);
+    else { this.fig.position.y += .25 * s; face(this.fig); }
+    this.tag.position.copy(this.pos); this.tag.position.y += illustrated ? .99 : .5; this.tag.scale.setScalar(s); face(this.tag);
     let nearer = 0;                                             // mine: the HELP! bubble only over the three nearest still waiting
     const d2 = this.pos.distanceToSquared(G.player.pos);
     for (const o of G.world.list) {
@@ -268,13 +315,12 @@ export class Pow extends Obj {
     }
     this.tag.visible = nearer < 3;
     const c = Math.floor(this.timer / 5) % 4;                 // the four cells of the cheering row: my timing
-    if (c !== this.cell) { this.cell = c; this.fig.geometry = POW_CELLS[c]; }
+    if (!illustrated && c !== this.cell) { this.cell = c; this.fig.geometry = POW_CELLS[c]; }
   }
   dispose() { if (this.fig) { scene.remove(this.fig); scene.remove(this.tag); } }
 }
 export function burst(origin) {                               // fcn.089adac8: six of them, one every third frame
-  const order = [0, 1, 2];                                    // the column order of the sheet, shuffled
-  for (let i = 2; i > 0; i--) { const j = Math.floor(burstRng.unit() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  // The original shuffles sprite variants with a local copy, not the live trajectory RNG.
   for (let i = 0; i < 6; i++) {
     const angle = (-45 + 15 * i + 3.75 + burstRng.unit() * 7.5) * DEG;   // −45° + 15°·i + 3.75° + rand · 7.5°
     G.world.add(new Pow(origin, angle, i * 3));
@@ -299,13 +345,15 @@ export class Robot extends Obj {
     this.actor = new Actor(robotGltf(kindId));
     this.actor.play('robot_0' + kindId + '_wait', 0);
     this.actor.obj.matrixAutoUpdate = false; scene.add(this.actor.obj);
-    this.marker = billboard(sheet(0.8, 0.8), matIn); scene.add(this.marker);   // data/wars/menu/get_on: the bobbing "IN ▼" of the game
+    if (illustrated) dressRobot(this.actor, kindId, robotModel(kindId).bounds);
+    this.marker = billboard(rideSheet, matIn); scene.add(this.marker);
     this.sync();
   }
   carry(p) { this.pos.copy(p); this.sync(); }                 // mode 1: carried under the helicopter
   release() { this.carrier = null; this.vel.set(0, 0, 0); se(0xc); }   // mode 0: +0x6c = 0, it falls
   hitTest() { return false; }                                 // whether the game lets shots hit a robot was not traced (vtable[11] = 089a6348 is not decompiled)
   step() {                                                    // slot 4 = fcn.089a59e8, only while it still owns its model
+    this.justLanded = false;
     if (this.rider || this.carrier) return;
     if (!this.popIn && !this.grounded) {
       this.vel.y -= 0.0217778;                                // 0x89b1218 (game +Y)
@@ -315,8 +363,9 @@ export class Robot extends Obj {
         this.size = clamp(1 - Math.abs(g.y - this.pos.y) / 4.5, 0, 1);   // out of sight 4.5 up, full size at the ground
         this.up.set(g.nx, g.ny, g.nz).normalize();           // tilted to the slope below it
       }
-      if (g && this.pos.y <= g.y) {                           // game: groundY < robot.y. The game leaves it sunk by that frame's step; set on the surface here
+      if (g && this.pos.y <= g.y) {                           // 089a59e8: snap to the terrain on touchdown
         this.vel.set(0, 0, 0); this.grounded = 1; this.size = 1; this.pos.y = g.y;
+        this.justLanded = !bad(g);
         G.fx.scorch(this.pos, 2, 1.8); se(0xd);               // func_0x089782a0(1.8, ·, 2), sound 0xd
       }
     }
@@ -347,44 +396,55 @@ export function mountRobot(p, robot) {                        // fcn.0899dbd0, r
 
 // ---------- the transport helicopter ----------
 const SIDES = [[1, -1, 0], [-1, -1, 0], [0, -1, 0]];          // the entry table 0x89b6cc0, in the page's frame: one below, ±1 beside
-const FLAGS = [-1, 1, 0];
+// Test the empty transport against the follow camera, not the optional orbit viewer.
+function leftView(pos) {                                      // 089a7238 / 0885d10c: sphere of radius 2
+  const forward = tmpB.subVectors(cam.look, cam.pos).normalize();
+  const offset = tmpC.subVectors(pos, cam.pos);
+  const z = offset.dot(forward), slope = Math.tan(cam.fov * DEG / 2);
+  return Math.abs(offset.x) > z*slope + 2*Math.hypot(1,slope) ||
+    Math.abs(offset.y*forward.z - offset.z*forward.y) > z*slope/camera.aspect + 2*Math.hypot(1,slope/camera.aspect) ||
+    z < camera.near - 2 || z > camera.far + 2;
+}
 export class Heli extends Obj {
   constructor(topRank) {                                      // fcn.089a6708 / 089a6988; the request flag of 089a7420 picks the pair
     super();
     Object.assign(this, { kind: 0x11, camp: 2, counted: false, targetable: 0, hp: 100, timer: 0, slots: [null, null], actor: null });
-    const t = cam.target || G.player.pos;                     // fcn.0896c9e8: the camera target, X −10.25 and 5 up (game Y −5)
+    const t = cam.look;                                       // 0896c9e8: camera +0x60, not the moving player's target
     this.pos.set(t.x - row('player', '輸送ヘリの出現Ｘオフセット')[0], t.y - row('player', '輸送ヘリの出現Ｙオフセット')[0], t.z);
     this.actor = new Actor(gltfs['data/wars/pc_item/c130/c130']);
-    this.actor.play('c130', 0); scene.add(this.actor.obj);
+    if (illustrated) dressPlane(this.actor, model('data/wars/pc_item/c130', 'c130').bounds);
+    this.actor.play('c130', 0);
+    this.actor.obj.position.copy(this.pos);
+    this.actor.obj.rotation.y = -Math.PI / 2;                  // original local +Z = game +X = web -X
+    scene.add(this.actor.obj);
     const kinds = topRank ? [3, 2] : [0, 1];                  // table 0x89b1298 = {0, 1, 3, 2}
-    for (let i = 0; i < 2; i++) { this.slots[i] = G.world.add(new Robot(kinds[i], this.pos)); this.slots[i].carrier = this; }
-    se(0xe);                                                  // the loop (fcn.089a7398)
+    for (let i = 0; i < 2; i++) {
+      const r = this.slots[i] = G.world.add(new Robot(kinds[i], this.pos));
+      r.carrier = this;
+      r.actor.obj.visible = false;                            // first carry() places it under the wing
+    }
+    se(0xe);                                                  // transport arrival (089a7398)
   }
   step() {                                                    // slot 4 = fcn.089a6aa0
-    this.pos.z += HELI_SPEED;                                 // along its own Z
+    this.pos.x -= HELI_SPEED;                                // move first, then test both slots (089a6aa0)
     for (let i = 0; i < 2; i++) {
       const r = this.slots[i];
       if (!r) continue;
-      const k = i === 0 && !this.slots[1] ? 2 : i;            // robot 0 alone: entry 2, no ground test
+      const k = this.slots[1] ? i : 2;                       // sole remaining cargo uses centre and mean time
       const side = SIDES[k];
       r.carry(tmpA.set(this.pos.x + side[0], this.pos.y + side[1], this.pos.z + side[2]));
+      const { x, z } = r.pos;
       if (this.timer < DROP_AT[k]) {
-        if (FLAGS[k] > 0) {                                   // about to carry it over no valid ground: let go early
-          const a = G.terrain.ground(r.pos.x, r.pos.z), b = G.terrain.ground(r.pos.x, r.pos.z + 2 * HELI_SPEED);
-          if (bad(b) && !bad(a)) this.letGo(i);
-        }
-      } else {
-        if (FLAGS[k] < 0 && bad(G.terrain.ground(r.pos.x, r.pos.z - HELI_SPEED))) continue;   // held while the point one step behind is off the field
-        this.letGo(i);
-      }
+        if (i === 1 && !bad(G.terrain.ground(x, z)) && bad(G.terrain.ground(x - 2 * HELI_SPEED, z))) this.letGo(i);
+      } else if (i !== 0 || !bad(G.terrain.ground(x + HELI_SPEED, z))) this.letGo(i);
     }
-    if (++this.timer === 1800) this.dead = true;              // gone after a minute
+    if (++this.timer >= 1800 || (!this.slots[0] && !this.slots[1] && leftView(this.pos))) this.dead = true;
     this.actor.update();
-    this.actor.obj.position.copy(this.pos); this.actor.obj.rotation.set(0, 0, 0);
+    this.actor.obj.position.copy(this.pos);
   }
   letGo(i) { this.slots[i].release(); this.slots[i] = null; }
-  dispose() {                                                 // whatever it still carries when it goes is dropped here (mine)
-    for (const r of this.slots) if (r) r.release();
+  dispose() {                                                 // 089a6870: cancel carried cargo, not a normal release
+    for (const r of this.slots) if (r) { r.carrier = null; r.dead = true; r.actor.obj.visible = false; }
     scene.remove(this.actor.obj); stopSe(0xe);
   }
 }

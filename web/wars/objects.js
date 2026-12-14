@@ -1,7 +1,9 @@
 // 立體模型大作戰 (wars) -- the things that fly and burst: the object base (fcn.089760b0), the bullet step (fcn.0896d178 / 0896e718),
 // tracer, grenade, bazooka rocket, missile and landmine, the blast (fcn.0896fd90) and the picture of a tracer.
 import * as THREE from 'three';
-import { G, clamp, row, model, tmpA, tmpB, tmpC } from './common.js';
+import { G, clamp, row, model, tmpA, tmpB, tmpC, illustrated } from './common.js';
+import { PaintBatch } from './sparks.js';
+import { borrowToy } from './toys.js';
 import { scene, se, loadGLB, loadTex, PNG, Actor } from './render.js';
 
 export const B = {};                                   // bullet.csv, in per-frame units (speeds / 30, seconds x 30, gravity x 0.0108889)
@@ -158,7 +160,13 @@ export class Bullet extends Obj {
   }
   onGround() {} onTimeout() {} onHit() {}
   step() { this.fly(); }
-  dispose() { if (this.actor) scene.remove(this.actor.obj); if (this.trail) G.fx.kill(this.trail); }
+  dispose() {
+    if (this.actor) {
+      scene.remove(this.actor.obj);
+      if (illustrated) { this.actor.release(); this.actor = null; }
+    }
+    if (this.trail) G.fx.kill(this.trail);
+  }
 }
 
 let groundFx = 0;
@@ -198,6 +206,7 @@ export class Tracer extends Bullet {
 
 const gltfs = {};
 export async function loadObjects() {
+  if (illustrated) return tracers.init();
   for (const [dir, n] of [['grenade', 'grenade'], ['bazooka_bullet', 'bazooka_bullet'], ['ufo_bullet', 'ufo_bullet'],
                           ['kaminari_bullet', 'kaminari_bullet'], ['robot_missile', 'robot_missile'], ['robot_missile', 'robot_missile_ninjin'],
                           ['landmine', 'landmine01']]) {
@@ -206,8 +215,9 @@ export async function loadObjects() {
   await tracers.init();
 }
 export const ROCKET_MODEL = ['bazooka_bullet', 'robot_missile_ninjin', 'ufo_bullet', 'kaminari_bullet'];   // table 0x89b1cc0
-function spawnModel(name, scale) {
-  const a = new Actor(gltfs[name]); a.obj.scale.setScalar(scale); scene.add(a.obj); return a;
+function spawnModel(name, scale, camp) {
+  const a = illustrated ? borrowToy(name, scale, camp) : new Actor(gltfs[name]);
+  a.obj.scale.setScalar(scale); scene.add(a.obj); return a;
 }
 // fcn.08856780: a model's collision box is the cloud of its node origins, each cell +-1 cm; this is its half-size in metres
 export function nodeHalf(root) {
@@ -227,7 +237,7 @@ export class Grenade extends Bullet {
                           damage: dmg << 1, blastR: B.grR, blastRings: B.grRings, hitsOwn: true, spin: 0 });
     this.life = rec.life > 0 ? rec.life : B.grLife;
     this.vel.copy(rec.fwd).multiplyScalar(B.grSpeed * rec.speedF);
-    this.actor = spawnModel('grenade', B.grScale); this.actor.obj.position.copy(rec.pos); this.pos.copy(rec.pos);
+    this.actor = spawnModel('grenade', B.grScale, this.camp); this.actor.obj.position.copy(rec.pos); this.pos.copy(rec.pos);
   }
   collides() { return this.age >= B.grNoHit; }          // slot 28 and slot 10: no contact in the first three frames
   hitTest(s) { return this.hp > 0 && this.collides() && overlap(s, this.shapeOf()); }
@@ -254,7 +264,7 @@ export class Rocket extends Bullet {
                           skipSame: true, mark: !!rec.scorch, big: (rec.model | 0) === 3 });
     this.life = rec.life > 0 ? rec.life : B.bzLife;
     this.vel.copy(rec.fwd).multiplyScalar(B.bzSpeed * rec.speedF);
-    this.actor = spawnModel(name, B.bzScale); this.pos.copy(rec.pos); this.prev.copy(rec.pos);
+    this.actor = spawnModel(name, B.bzScale, this.camp); this.pos.copy(rec.pos); this.prev.copy(rec.pos);
     this.actor.obj.matrixAutoUpdate = false; this.basis(this.actor.obj.matrix, this.scale); this.actor.obj.matrixWorldNeedsUpdate = true;
   }
   onGround() { blast(this, matrixAt(this.pos)); }       // +0x80 = fcn.0896fd90
@@ -287,7 +297,7 @@ export class Missile extends Bullet {
     this.life = rec.life > 0 ? rec.life : B.msLife;
     this.pos.copy(rec.pos); this.prev.copy(rec.pos);
     this.vel.copy(rec.fwd).multiplyScalar(B.msSpeed * rec.speedF);
-    this.actor = spawnModel(rec.model ? ROCKET_MODEL[rec.model | 0] : 'robot_missile', B.msScale);   // the robot's carrot for kind 3
+    this.actor = spawnModel(rec.model ? ROCKET_MODEL[rec.model | 0] : 'robot_missile', B.msScale, this.camp);   // the robot's carrot for kind 3
     this.actor.obj.matrixAutoUpdate = false; this.basis(this.actor.obj.matrix, this.scale); this.actor.obj.matrixWorldNeedsUpdate = true;
     this.trail = G.fx.effect(10, this.basis(new THREE.Matrix4()), 1.0);       // locator effect 10 rides along until the missile is gone
   }
@@ -335,7 +345,7 @@ export class Landmine extends Bullet {                  // fcn.08971a10 / 08971b
     Object.assign(this, { kind: 4, camp: 2, hitSize: 30, targetable: 10, radius: 0.1, scale: 1, hitsOwn: true,
                           damage: B.mnDmg[clamp(rec.level, 0, B.mnDmg.length - 1)], life: B.mnLife, arming: B.mnArm, fuse: 0 });
     this.pos.copy(rec.pos); this.prev.copy(rec.pos);
-    this.actor = spawnModel('landmine01', 1); this.actor.obj.position.copy(this.pos);
+    this.actor = spawnModel('landmine01', 1, this.camp); this.actor.obj.position.copy(this.pos);
   }
   hitTest(s) { return this.hp > 0 && overlap(s, this.shapeOf()); }
   takeHit(d) { this.hp -= d.damage; if (this.hp <= 0) this.fuse = 3; }      // destroyed: it goes off three frames later
@@ -379,12 +389,31 @@ const F = new THREE.Vector3(), VIEW = new THREE.Vector3(), D = new THREE.Vector3
 export class TracerPicture {
   constructor() { this.cap = 256; }
   async init() {
+    if (illustrated) {
+      this.paint = new PaintBatch(scene, 2 * this.cap, 22);
+      this.mesh = this.paint.mesh;
+      return;
+    }
     const tex = await loadTex(PNG + 'effect/particle/part_016.png');
     this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), this.cap);
     this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.renderOrder = 22;
     scene.add(this.mesh);
   }
   build(eye) {
+    if (illustrated) {
+      this.mesh.count = 0;
+      for (const t of G.tracers) {
+        if (this.mesh.count >= this.cap) break;
+        if (!t.dead) this.streak(eye, t, false);
+      }
+      // A short painted wake joins each flying toy to the existing puff trail.
+      for (const t of G.world.list) {
+        if (this.mesh.count >= 2 * this.cap) break;
+        if (!t.dead && (t instanceof Rocket || t instanceof Missile)) this.streak(eye, t, true);
+      }
+      this.paint.finish();
+      return;
+    }
     let n = 0;
     for (const t of G.tracers) {
       if (t.dead || n >= this.cap) continue;
@@ -397,6 +426,21 @@ export class TracerPicture {
     }
     this.mesh.count = n;
     if (n) { this.mesh.instanceMatrix.needsUpdate = true; this.mesh.instanceColor.needsUpdate = true; }
+  }
+  streak(eye, t, wake) {
+    VIEW.subVectors(eye, t.pos).normalize();
+    F.copy(t.vel).normalize(); D.copy(F).addScaledVector(VIEW, -F.dot(VIEW));
+    const projection = D.length(), grow = Math.min(t.age, 3) / 3;
+    // Looking directly down the path, retain a small readable lozenge.
+    if (projection < .001) D.set(0, Math.abs(VIEW.y) > .99 ? 0 : 1, Math.abs(VIEW.y) > .99 ? 1 : 0).cross(VIEW);
+    D.normalize(); SIDE.crossVectors(VIEW, D);
+    const size = wake ? 1 : t.scale, width = (wake ? .34 : .275) * size;
+    const length = Math.max(width * .62, (wake ? 1.16 : 1.02) * grow * projection * size);
+    // Only the drawing is offset; the bright leading edge stays by the current position.
+    P.copy(t.pos).addScaledVector(D, -.37 * length);
+    if (wake) P.addScaledVector(F, -.25);
+    M4.makeBasis(D, SIDE, VIEW).scale(S.set(length, width, 1)).setPosition(P);
+    this.paint.put(M4, t.camp === 1 ? 13 : 12, wake ? .78 : 1);
   }
 }
 export const tracers = new TracerPicture();

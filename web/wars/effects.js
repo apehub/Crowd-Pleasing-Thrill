@@ -1,7 +1,8 @@
 // 立體模型大作戰 (wars) -- the effects of wars.ovl: locater particles (EBOOT fcn.0888de64 / 0888eb5c / 0888d0e0 / 0888d708), the muzzle-flash
 // sheet (fcn.0897a600 / 0897aa28 / 0897aa80), the blast model (record 0x890b844 -> fcn.08978cd0) and the ground marks (fcn.089782a0 / 08978770).
 import * as THREE from 'three';
-import { G, FPS, DEG, clamp, ease, model } from './common.js';
+import { G, FPS, clamp, ease, model, illustrated } from './common.js';
+import { PaintBatch, printMark, scoreCard } from './sparks.js';
 import { loadGLB, loadTex, PNG, lightHere, scene, Actor, cloneRigged } from './render.js';
 
 const DEG2 = Math.PI / 180;
@@ -14,8 +15,15 @@ const COLOUR = [
   t => (t <= 0.5 ? [255 * (1 - 2 * t), 0, 0, 1] : [255 * (2 - 2 * t), 255 * (2 - 2 * t), 255 * (2 - 2 * t), 2 - 2 * t]),
 ];
 const PARTS = 21, CAP = 220, GAREKI = 2 * 1.1926;      // the gareki models span +-1.1926
-const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), VIEW = new THREE.Vector3(), RIGHT = new THREE.Vector3(),
-      UP = new THREE.Vector3(), UPY = new THREE.Vector3(0, 1, 0), UPZ = new THREE.Vector3(0, 0, 1), ZERO = new THREE.Vector3();
+const M4 = new THREE.Matrix4(), ROT = new THREE.Matrix4(), S = new THREE.Vector3(), P = new THREE.Vector3(), VIEW = new THREE.Vector3(), RIGHT = new THREE.Vector3(),
+      UP = new THREE.Vector3(), UPY = new THREE.Vector3(0, 1, 0), UPZ = new THREE.Vector3(0, 0, 1);
+// Locator texture channels -> [atlas cell (-1 = cloud), art scale, peak opacity].
+// Keep the larger, frequently overlapping smoke and dust layers airy.
+const PAINT = [
+  [-1,.65,.27], [-1,.47,.21], [-1,.47,.17], [4,.62,.85], [3,.56,.83], [1,.81,.82], [2,.69,1],
+  [-1,.91,.57], [-1,.47,.29], [2,.86,1], [-1,.66,.49], [0,.54,1], [6,.79,.68], [7,.73,.85],
+  [5,.82,.65], [3,.52,.95], [1,.58,.77], [0,1,1], [2,.8,1], [-1,.73,.45], [6,.73,.9],
+];
 const POP_COLOUR = ['#ffffff', '#ffe680', '#ff9a3c', '#8cf0a0', '#8cc8ff'];     // スコア色 0.. -> mine (the table 0x089049e0 is built at run time)
 
 // EBOOT fcn.0888de64: the 18 int16 a record is built from, read off the text after 'effect_' in a locater node's name
@@ -59,7 +67,7 @@ export class Fx {
     this.loc = [];          // the 18 locater models
     this.rand = Math.random;   // the engine's own seed (0x8961b10): only the roll phase of a particle depends on it
   }
-  async load(progress) {
+  async loadClassic(texs) {
     const geo = new THREE.PlaneGeometry(1, 1);
     geo.setAttribute('iAlpha', new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1));
     this.pools = [];
@@ -71,7 +79,6 @@ export class Fx {
       m.customProgramCacheKey = () => 'fx-alpha';
       return m;
     };
-    const texs = [];
     for (let i = 0; i < PARTS; i++) {
       const mat = alphaMat(new THREE.MeshBasicMaterial({ name: 'part_' + String(i).padStart(3, '0'), transparent: true, depthWrite: false, side: THREE.DoubleSide }));
       const mesh = new THREE.InstancedMesh(geo, mat, CAP);
@@ -85,8 +92,18 @@ export class Fx {
     this.sheetLoop = await loadTex(PNG + 'effect/tex_anim/PC_obj_efc00__w4h4f2-0.png').catch(() => null);
     this.marks = [];
     for (const n of ['gareki00', 'gareki01', 'gareki02']) this.marks.push(await loadTex(PNG + 'effect/gareki/' + n + '.png'));
-    const folder = 'data/wars/effect/locater';
+  }
+  async load(progress) {
     const jobs = [];
+    if (illustrated) {
+      const clouds = PAINT.filter(([cell]) => cell < 0).length;
+      this.smoke = new PaintBatch(scene, clouds * CAP, 18, true);
+      this.ink = new PaintBatch(scene, (PARTS - clouds) * CAP + 48 + 8, 20);
+      this.pools = PAINT.map(() => ({ used: 0 }));
+      this.marks = [0,1,2].map(printMark);
+      this.markPlane = new THREE.PlaneGeometry().rotateX(-Math.PI / 2);
+    } else await this.loadClassic(jobs);
+    const folder = 'data/wars/effect/locater';
     for (let i = 0; i < 18; i++) {
       const m = model(folder, 'effect_locater_' + String(i).padStart(2, '0'));
       const L = { id: i, records: [], loop: false, frames: m.clips[0] ? m.clips[0].frames : 0, ready: false };
@@ -104,15 +121,16 @@ export class Fx {
         L.ready = true;
       }));
     }
-    const bm = model('data/wars/effect/bakufuu', 'bakufuu00');
-    const bg = await loadGLB(bm.file);
-    this.blastFrames = bm.clips[0] ? bm.clips[0].frames : 10;
+    const bm = illustrated ? null : model('data/wars/effect/bakufuu', 'bakufuu00');
+    const bg = illustrated ? null : await loadGLB(bm.file);
+    this.blastFrames = bm?.clips[0]?.frames ?? 10;
     for (let i = 0; i < 4; i++) {
-      const a = new Actor(bg);
-      a.obj.visible = false; scene.add(a.obj);
+      const a = illustrated ? { obj: new THREE.Object3D() } : new Actor(bg);
+      a.obj.visible = false;
+      if (!illustrated) scene.add(a.obj);
       this.blasts.push({ a, t: 0 });
     }
-    await Promise.all([...texs, ...jobs]);
+    await Promise.all(jobs);
     if (progress) progress('特效');
   }
 
@@ -159,18 +177,21 @@ export class Fx {
     let f = this.flashes.find(o => o.t >= o.life);
     if (!f) {
       if (this.flashes.length >= 48) return;
-      const mat = new THREE.MeshBasicMaterial({ map: this.sheet, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 1 });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
-      mesh.frustumCulled = false; mesh.renderOrder = 21; scene.add(mesh);
-      f = { mesh, t: 0, life: 0 }; this.flashes.push(f);
+      f = { pos: new THREE.Vector3(), t: 0, life: 0 }; this.flashes.push(f);
+      if (!illustrated) {
+        const mat = new THREE.MeshBasicMaterial({ map: this.sheet, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 1 });
+        const mesh = f.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+        mesh.frustumCulled = false; mesh.renderOrder = 21; scene.add(mesh);
+      }
     }
-    f.t = 0; f.life = life; f.sx = sx; f.sy = sy; f.roll = roll; f.pos = new THREE.Vector3().setFromMatrixPosition(M); f.cell = -1;
+    f.t = 0; f.life = life; f.sx = sx; f.sy = sy; f.roll = roll; f.pos.setFromMatrixPosition(M); f.cell = -1;
   }
   // fcn.08978cd0: the blast model (effect/bakufuu/bakufuu00) with its motion at a matrix, once, for 10 frames
   blast(M, scale) {
     const b = this.blasts.find(o => o.t >= 10) || this.blasts[0];
     b.t = 0; b.a.obj.visible = true;
     b.a.obj.position.setFromMatrixPosition(M); b.a.obj.rotation.set(0, 0, 0); b.a.obj.scale.setScalar(scale);
+    if (illustrated) return;
     b.a.act && b.a.act.stop();
     b.a.play(b.a.current || Object.keys(b.a.actions)[0], 0);
   }
@@ -179,17 +200,21 @@ export class Fx {
   scorch(pos, type, scale) {
     const g = G.terrain.ground(pos.x, pos.z);
     let d = this.decals.find(o => o.t >= o.life);
+    if (!d && this.decals.length >= 50) {
+      d = this.decals.shift(); this.decals.push(d); // recycle the oldest mesh as well as its slot
+    }
     if (!d) {
-      if (this.decals.length >= 50) d = this.decals.shift();          // a ring: the oldest goes first
-      const mat = lightHere(new THREE.MeshBasicMaterial({ map: this.marks[type], transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+      const mat = new THREE.MeshBasicMaterial({ map: this.marks[type], transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      const mesh = new THREE.Mesh(this.markPlane || new THREE.PlaneGeometry(1, 1), illustrated ? mat : lightHere(mat));
       mesh.rotation.x = -Math.PI / 2; mesh.renderOrder = 2; mesh.frustumCulled = false; scene.add(mesh);
       d = { mesh, t: 0, life: 0 }; this.decals.push(d);
     }
     d.mesh.material.map = this.marks[type];
+    if (illustrated) d.mesh.material.opacity = .77;
     d.t = 0; d.life = 900;                                            // how long a mark stays was not found: 30 s
     d.mesh.position.set(pos.x, (g ? g.y : pos.y) + 0.02, pos.z);
     d.mesh.quaternion.setFromUnitVectors(UPY, g ? new THREE.Vector3(g.nx, g.ny, g.nz).normalize() : UPY);
+    if (illustrated) d.mesh.rotateY(pos.x * 1.37 - pos.z * .65);
     d.mesh.scale.setScalar(GAREKI * scale); d.mesh.visible = true;       // the mark is the gareki model (2.3852 across, its bounds) times the scale
   }
   // fcn.08976308's pop-up: 30 frames, 15 fully visible, then it fades (text and font are mine)
@@ -197,14 +222,21 @@ export class Fx {
     let p = this.pops.find(o => o.t >= 30);
     if (!p) {
       if (this.pops.length >= 24) return;
-      const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 64;
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false, depthTest: false }));
+      const canvas = document.createElement('canvas'); canvas.width = illustrated ? 384 : 256; canvas.height = canvas.width / 4;
+      const map = new THREE.CanvasTexture(canvas);
+      if (illustrated) map.colorSpace = THREE.SRGBColorSpace;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, depthTest: false }));
       sp.scale.set(1.6, 0.4, 1); sp.renderOrder = 30; scene.add(sp);
       p = { sp, canvas, t: 0 }; this.pops.push(p);
     }
     const c = p.canvas.getContext('2d');
-    c.clearRect(0, 0, 256, 64); c.font = 'bold 44px "Microsoft YaHei", system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.lineWidth = 8; c.strokeStyle = 'rgba(0,0,0,.85)'; c.strokeText(text, 128, 32); c.fillStyle = POP_COLOUR[colour] || POP_COLOUR[0]; c.fillText(text, 128, 32);
+    if (illustrated) {
+      scoreCard(c, text, typeof colour === 'string' ? colour : POP_COLOUR[colour] || POP_COLOUR[0]);
+      p.sp.scale.set(1.55, .39, 1); p.sp.material.rotation = -.1;
+    } else {
+      c.clearRect(0, 0, 256, 64); c.font = 'bold 44px "Microsoft YaHei", system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.lineWidth = 8; c.strokeStyle = 'rgba(0,0,0,.85)'; c.strokeText(text, 128, 32); c.fillStyle = POP_COLOUR[colour] || POP_COLOUR[0]; c.fillText(text, 128, 32);
+    }
     p.sp.material.map.needsUpdate = true;
     p.t = 0; p.sp.position.copy(pos); p.sp.material.opacity = 1; p.sp.visible = true;
   }
@@ -212,8 +244,12 @@ export class Fx {
     for (const p of this.parts) p.t += 1 / p.life;
     this.parts = this.parts.filter(p => p.t < 1);
     for (const f of this.flashes) if (f.t < f.life) f.t++;
-    for (const b of this.blasts) { if (b.t < 10) { b.t++; b.a.update(); } if (b.t >= 10) b.a.obj.visible = false; }
-    for (const d of this.decals) { if (d.t < d.life) d.t++; if (d.t >= d.life) d.mesh.visible = false; }
+    for (const b of this.blasts) { if (b.t < 10) { b.t++; if (!illustrated) b.a.update(); } if (b.t >= 10) b.a.obj.visible = false; }
+    for (const d of this.decals) {
+      if (d.t < d.life) d.t++;
+      if (illustrated && d.t > d.life - 90) d.mesh.material.opacity = .77 * (d.life - d.t) / 90;
+      if (d.t >= d.life) d.mesh.visible = false;
+    }
     for (let i = this.inst.length - 1; i >= 0; i--) {
       const it = this.inst[i], end = it.L.frames;
       it.frame++;
@@ -224,11 +260,22 @@ export class Fx {
       it.act.time = it.frame / FPS; it.mixer.update(0);
       this.emit(it);
     }
-    for (const p of this.pops) { if (p.t < 30) { p.t++; p.sp.position.y += 0.03; } p.sp.material.opacity = p.t < 15 ? 1 : clamp((30 - p.t) / 15, 0, 1); if (p.t >= 30) p.sp.visible = false; }
+    for (const p of this.pops) {
+      if (p.t >= 30) continue;
+      p.t++; p.sp.position.y += 0.03;
+      if (illustrated) {
+        const kick = Math.sin(p.t * .48) * Math.exp(-p.t * .19);
+        const h = .54 + kick * .24;
+        p.sp.scale.set(4 * h, h, 1); p.sp.material.rotation = .05 + .13 * kick;
+      }
+      p.sp.material.opacity = p.t < 15 ? 1 : clamp((30 - p.t) / 15, 0, 1);
+      if (p.t >= 30) p.sp.visible = false;
+    }
   }
   kill(inst) { const i = this.inst.indexOf(inst); if (i >= 0) { scene.remove(inst.obj); this.inst.splice(i, 1); } }
   clear() {                                                   // a new game
     this.parts.length = 0;
+    if (illustrated) this.ink.mesh.count = this.smoke.mesh.count = 0;
     for (const f of this.flashes) f.t = f.life;
     for (const b of this.blasts) { b.t = 10; b.a.obj.visible = false; }
     for (const d of this.decals) { d.t = d.life; d.mesh.visible = false; }
@@ -238,6 +285,7 @@ export class Fx {
   }
   // the picture: every live particle and flash is turned toward the camera (fcn.0888d708 / 0897aa80 billboards)
   build(eye) {
+    if (illustrated) this.ink.mesh.count = this.smoke.mesh.count = 0;
     for (const pool of this.pools) pool.used = 0;
     for (const p of this.parts) {
       const t = clamp(p.t, 0, 1), pool = this.pools[p.tex];
@@ -251,6 +299,15 @@ export class Fx {
       if (roll) { RIGHT.applyAxisAngle(VIEW, roll); UP.applyAxisAngle(VIEW, roll); }
       M4.makeBasis(RIGHT, UP, VIEW);
       S.set(ease(p.eX, p.w0, p.w1, t), ease(p.eY, p.h0, p.h1, t), 1);
+      if (illustrated) {
+        pool.used++;
+        const [cell, size, alpha] = PAINT[p.tex];
+        const fade = p.blend === 1 ? 2 * Math.min(t, 1 - t) : 1 - t;
+        S.x *= size; S.y *= size;
+        if (cell < 0) S.z = Math.min(S.x, S.y);
+        (cell < 0 ? this.smoke : this.ink).put(M4.scale(S).setPosition(P), cell, alpha * fade);
+        continue;
+      }
       M4.scale(S); M4.setPosition(P);
       const i = pool.used++;
       pool.mesh.setMatrixAt(i, M4);
@@ -258,6 +315,7 @@ export class Fx {
       pool.mesh.setColorAt(i, P.copy(RIGHT).set(r / 255, g / 255, b / 255));     // any scratch vector
       pool.mesh.geometry.attributes.iAlpha.setX(i, Math.floor(a * 128) * 1.9921875 / 255);
     }
+    if (illustrated) return this.buildPaint(eye);
     for (const pool of this.pools) {
       pool.mesh.count = pool.used;
       if (pool.used) { pool.mesh.instanceMatrix.needsUpdate = true; pool.mesh.instanceColor.needsUpdate = true; pool.mesh.geometry.attributes.iAlpha.needsUpdate = true; }
@@ -283,5 +341,27 @@ export class Fx {
       f.mesh.matrixWorld.copy(f.mesh.matrix);
       f.mesh.material.opacity = (1 - f.t / f.life) * 128 * 1.9921875 / 255;
     }
+  }
+  buildPaint(eye) {
+    for (const b of this.blasts) {
+      if (!b.a.obj.visible) continue;
+      const t = b.t / 10, s = b.a.obj.scale.x, wave = (.6 + 3.4 * Math.sqrt(t)) * s;
+      P.copy(b.a.obj.position); P.y += .05;
+      M4.makeRotationX(-Math.PI / 2).scale(S.set(wave, wave, 1)).setPosition(P);
+      this.ink.put(M4, 15, 1 - t*t);
+      // Snap open, then leave the outer wave readable through the fading centre.
+      P.y += s * (.36 + .65 * t);
+      const w = s * (1 + 1.4 * Math.min(1, t * 4) + t * .36);
+      M4.lookAt(eye, P, UPY).scale(S.set(w, w, 1)).setPosition(P);
+      this.ink.put(M4, 14, Math.min(1, (1 - t) ** 2 * 2));
+    }
+    for (const f of this.flashes) {
+      if (f.t >= f.life) continue;
+      const t = f.t / f.life, w = .84 + t * .48;
+      P.copy(f.pos).addScaledVector(VIEW.subVectors(eye, f.pos).normalize(), 1);
+      M4.lookAt(eye, P, UPY).multiply(ROT.makeRotationZ(f.roll)).scale(S.set(f.sx*w, f.sy*w, 1)).setPosition(P);
+      this.ink.put(M4, 8 + Math.floor(4 * t), 1 - t*t);
+    }
+    this.smoke.finish(); this.ink.finish();
   }
 }

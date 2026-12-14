@@ -1,6 +1,8 @@
 // 立體模型大作戰 (wars) -- what every module shares: constants, the data handle, the height map, the pad.
 import * as THREE from 'three';
 
+export const illustrated = new URLSearchParams(location.search).get('look') !== 'classic';
+export const fieldNames = ['松风谷', '赤陶驿', '星霜岭'];
 export const FPS = 30, DT = 1 / FPS, LIMIT = 30, DEG = Math.PI / 180, TAU = Math.PI * 2;
 export const G = {};                                   // data, terrain, objects, player, fx, snd, stats, rng, frame ... filled in by main.js
 export const $ = s => document.querySelector(s);
@@ -28,16 +30,28 @@ export class Rng {
 export class Terrain {
   constructor(f) {
     this.ox = f.origin[0]; this.oz = f.origin[1]; this.nx = f.size[0]; this.nz = f.size[1]; this.cell = f.cell; this.hs = f.hs;
-    this.c0 = f.cols[0]; this.r0 = f.rows[0]; this.nr = f.rows[1] - f.rows[0];          // the map is stored cropped to [cols 0, cols 1) x [rows 0, rows 1)
+    this.c0 = f.cols[0]; this.r0 = f.rows[0]; this.nr = f.rows[1] - f.rows[0];
+    this.c1 = f.cols[1]; this.r1 = f.rows[1];          // the map is stored cropped to [cols 0, cols 1) x [rows 0, rows 1)
     this.h = new Int16Array(this.words(f.h)); this.attr = new Uint8Array(this.words(f.attr)); this.n = new Int8Array(this.words(f.normal));
     this.spawns = f.spawns;
+    // The query limit includes the plinth. Find the actual horizontal support of the play surface.
+    let left = Infinity, right = -Infinity, near = Infinity, far = -Infinity;
+    for (let i = 0; i < this.attr.length; i++) {
+      const a = this.attr[i];
+      if (a === 0 || a === 23 || a === 24) continue;
+      const x = -this.ox - (this.c0 + Math.floor(i / this.nr)) * this.cell;
+      const z = this.oz + (this.r0 + i % this.nr) * this.cell;
+      left = Math.min(left, x); right = Math.max(right, x);
+      near = Math.min(near, z); far = Math.max(far, z);
+    }
+    this.surface = { left, right, near, far };
   }
   words(s) { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; }
   query(x, z) {                                              // -> { ok, y, attr, nx, ny, nz } in the game's axes
     x = clamp(x, -LIMIT, LIMIT); z = clamp(z, -LIMIT, LIMIT);
     if (Math.trunc((x - LIMIT) / (-2 * LIMIT)) !== 0 || Math.trunc((z + LIMIT) / (2 * LIMIT)) !== 0) return { ok: false };
     const col = Math.trunc((x - this.ox) / this.cell), row = Math.trunc((z - this.oz) / this.cell);
-    if (col < this.c0 || row < this.r0 || col >= this.nx - 1 || row >= this.nz - 1) return { ok: false };
+    if (col < this.c0 || row < this.r0 || col >= this.c1 - 1 || row >= this.r1 - 1) return { ok: false };
     const fx = (x - this.ox) / this.cell - col, fz = (z - this.oz) / this.cell - row;
     const i = (col - this.c0) * this.nr + row - this.r0, j = i + this.nr, N = this.n;
     const y = (this.h[i] * (1 - fx) + this.h[j] * fx) * (1 - fz) + (this.h[i + 1] * (1 - fx) + this.h[j + 1] * fx) * fz;
@@ -47,6 +61,20 @@ export class Terrain {
     const len = Math.hypot(nx, ny, nz);
     if (len < 0.128) { nx = 0; ny = -1; nz = 0; } else { nx /= len; ny /= len; nz /= len; }   // fcn.0898cce8: degenerate -> (0, -1, 0) up
     return { ok: true, y: y / this.hs, attr, nx, ny, nz };
+  }
+  // 0897f5c8 probes only attributes at the corners, with the same nearest-sample rule as query().
+  enemyCell(x, z) {
+    const i = Math.round((-x - this.ox) / this.cell) - this.c0;
+    const j = Math.round((z - this.oz) / this.cell) - this.r0;
+    if (j < 0 || j >= this.nr) return false;
+    const a = this.attr[i * this.nr + j];
+    return !!a && a !== 23 && a !== 24;
+  }
+  enemyGround(x, z) {
+    if (!this.enemyCell(x-.5,z-.5) || !this.enemyCell(x+.5,z-.5) ||
+        !this.enemyCell(x-.5,z+.5) || !this.enemyCell(x+.5,z+.5)) return null;
+    const g = this.ground(x,z);
+    return solid(g) ? g : null;
   }
   ground(X, Z) {                                            // the same query in the page's frame (+Y up, X mirrored): the ground under a point, or null
     const q = this.query(-X, Z);

@@ -2,18 +2,26 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { DT, FPS, G, row, url, clamp } from './common.js';
+import { DT, FPS, G, row, url, clamp, illustrated } from './common.js';
 
 export const CAM = {};                                   // camera.csv, read by initRender
 export const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
-renderer.outputColorSpace = THREE.LinearSRGBColorSpace;       // nothing is converted on the way out, as on the PSP
+renderer.outputColorSpace = illustrated ? THREE.SRGBColorSpace : THREE.LinearSRGBColorSpace;
 renderer.domElement.id = 'view';
 document.getElementById('view').replaceWith(renderer.domElement);
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color().setRGB(0x1c / 255, 0x21 / 255, 0x28 / 255);
-export const camera = new THREE.PerspectiveCamera(23, innerWidth / innerHeight, 5, 300);
+export const camera = new THREE.PerspectiveCamera(23, innerWidth / innerHeight || 16/9, 5, 300);
+
+// A background preview tab can start at 0 × 0 and miss its first resize.
+function fitView() {
+  if (!innerWidth || !innerHeight) return;
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
 
 let LIT = null;
 // fcn.088910bc / fcn.08890ed8 at the start hour, in the game's axes: ordinary radians (fcn.08826ec4 multiplies by 2/pi only for VFPU vrot.q
@@ -24,13 +32,24 @@ export function initRender() {
   Object.assign(CAM, { y: c('カメラ座標Y')[0], z: c('カメラ座標Z')[0], fov: c('横画角')[0], wide: c('広い版横画角')[0], narrow: c('狭い版横画角')[0],
                        near: c('ニアクリップ')[0], far: c('ファークリップ')[0], slack: c('遊び領域の割合')[0] });
   camera.near = CAM.near; camera.far = CAM.far;
+  if (illustrated) {
+    scene.background.set(0xc6e7eb);
+    scene.fog = new THREE.Fog(0xc6e7eb, 49, 128);
+    const key = new THREE.DirectionalLight(0xffeedc, 2.1);
+    key.position.set(-3, 6, 3);
+    const rim = new THREE.DirectionalLight(0xc0e6ff, 0.67);
+    rim.position.set(4, 3, -5);
+    scene.add(new THREE.HemisphereLight(0xf5faff, 0xffdac0, 1.65), key, rim);
+  }
   const a = l('正午の太陽方角')[0] * DEG, b = l('緯度')[0] * DEG, hour = row('game', '開始時刻')[0], h = ((hour - 12) / 12 * Math.PI) / (1 + l('地平線率')[0]);
   const sun = new THREE.Vector3(-(Math.sin(h) * Math.cos(a) + Math.cos(h) * Math.cos(b) * Math.sin(a)), Math.cos(h) * Math.sin(b),
                                 Math.sin(h) * Math.sin(a) - Math.cos(h) * Math.cos(b) * Math.cos(a)).negate();   // turned around: this points at the sun
   sun.set(-sun.x, -sun.y, sun.z);                        // to the page's frame (+Y up, X mirrored)
   const amb = l('環境光昼')[0];
   LIT = { uAmbient: { value: new THREE.Color().setRGB(amb, amb, amb) }, uSunDir: { value: sun.normalize() }, uSunColor: { value: new THREE.Color(...l('平行０昼')) } };
-  addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+  fitView();
+  addEventListener('resize', fitView);
+  addEventListener('visibilitychange', fitView);
 }
 const DEG = Math.PI / 180;
 
@@ -72,6 +91,19 @@ export const loadTex = path => {              // a PNG of assets_png, as stored 
 export const PNG = 'assets_png/wars/010_game.xb/data/wars/';
 export const PNG10 = 'assets_png/wars/012_game.xb10/data/wars/';   // zh-TW localized archive (pow / menu sprites)
 const loader = new GLTFLoader(), glbCache = new Map();
+// Only the logical rig is used in the illustrated edition. Keep transforms, clip lengths and
+// the original inverse bind matrices (the player reads them), without decoding old art.
+if (illustrated) loader.register(parser => ({
+  name: 'WarsMotionOnly',
+  createNodeMesh(index) {
+    const node = parser.json.nodes[index];
+    if (node.mesh === undefined) return null;
+    if (node.skin === undefined) return Promise.resolve(new THREE.Object3D());
+    const carrier = new THREE.SkinnedMesh();
+    carrier.visible = false;
+    return Promise.resolve(carrier);
+  },
+}));
 export const loadGLB = path => {              // web/data/models/*.glb; every copy is built from one loaded file
   if (!glbCache.has(path)) glbCache.set(path, loader.loadAsync(url(path)));
   return glbCache.get(path);
@@ -124,7 +156,7 @@ export class Actor {
   get frame() { return this.time * FPS; }
   get length() { const a = this.action; return a ? a.getClip().duration : 0; }
   get ended() { const a = this.action; return !a || a.loop === THREE.LoopOnce && a.time >= a.getClip().duration - 1e-4; }
-  update() { this.mixer.update(DT * this.rate); }
+  update() { this.mixer.update(DT * this.rate); this.paintTick?.(this); }
   setTint(c) { this.tint.copy(c); for (const m of this.mats) m.color.copy(m.userData.base).multiply(c); }
 }
 

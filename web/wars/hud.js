@@ -1,7 +1,8 @@
 // 立體模型大作戰 (wars) -- the 2D HUD: the game's own menu chips (the zh-TW archive, 012_game.xb10) on a 480 x 272 canvas.
 // Where a chip sits was measured on the emulator's frames (PSP pixels, the chips drawn 1:1). What was never seen on the
 // PSP (Thank you!!, the battery bar, the pulsing pill ...) is placed by me and listed under 我补的规则.
-import { clamp, url } from './common.js';
+import { clamp, url, illustrated } from './common.js';
+import * as art from './illustrated-hud.js';
 
 const DIR = 'assets_png/wars/012_game.xb10/data/wars/menu/';
 const CHIP = { 0: 'menuchip00', 1: 'menuchip01', 2: 'menuchip02', 3: 'menuchip03', 5: 'menuchip05', 7: 'menuchip07', 8: 'menuchip08',
@@ -14,19 +15,20 @@ let canvas, ctx;
 // [chip, x, y, w, h] in chip pixels
 const SPR = {
   heart: [0, 0, 1, 28, 24], hpFrame: [0, 28, 1, 99, 24], hpWhite: [0, 25, 28, 98, 6], hpFill: [3, 1, 5, 126, 3],
-  thank: [16, 1, 18, 92, 14],
+  thank: [16, 0, 18, 94, 14],
   updating: ['up', 8, 0, 56, 16], score: [17, 210, 2, 43, 18], best: [17, 151, 2, 48, 18], star: [5, 1, 6, 15, 22],
   rankUp: [7, 30, 488, 70, 20], battery: [9, 1, 1, 234, 14], batteryFill: [9, 71, 20, 160, 5],
   gun: [2, 0, 0, 63, 31], mine: [2, 0, 33, 63, 30], bom: [2, 0, 65, 63, 30], baz: [2, 0, 96, 63, 31],
   punch: [19, 0, 0, 64, 32], missile: [10, 0, 0, 64, 31], baz6: [10, 0, 32, 64, 32],   // the robot's tabs: ○ PUNCH, ○ MISSILE, ○ BAZ × 6
 };
-export const RETICLE = url(DIR + 'menuchip06.png');            // the lock-on marker (the page's CSS sizes it)
+export const RETICLE = illustrated ? art.RETICLE : url(DIR + 'menuchip06.png');            // the lock-on marker (the page's CSS sizes it)
 const TAB_Y = { gun: 0, mine: 33, bom: 65, baz: 96 };            // menuchip02: a title line (y + 3..9) over an icon line (y + 13..26)
 const TINT = { gun: '#e25a74', mine: '#5cb8dc', bom: '#4cc44c', baz: '#d080f0' };   // the PSP shows the titles pink / cyan / green; BAZ was never seen
 const WHITE = [1, 0, 2, 10, 13], ORANGE = [17, 0, 2, 15, 18];    // a digit cell of menuchip01 / menuchip17
 const INFINITY = [1, 110, 2, 17, 13];
 
 export function initHud(el) {
+  if (illustrated) return art.initHud(el);
   canvas = el; ctx = canvas.getContext('2d');
   canvas.width = W * K; canvas.height = H * K;
   ctx.setTransform(K, 0, 0, K, 0, 0);
@@ -38,6 +40,7 @@ export function initHud(el) {
 }
 
 export function fitHud() {                    // between the two bars, in the PSP's shape, centred
+  if (illustrated) return art.fitHud();
   if (!canvas) return;
   const box = canvas.parentElement.getBoundingClientRect(), s = Math.max(0.01, Math.min(box.width / W, box.height / H));
   const w = W * s, h = H * s;
@@ -116,6 +119,7 @@ function pill(white) {                       // at (1, 30): end, soldier, [the g
 
 // v: { p, frame, score, best, rank, level, need, thank, hiBlink, danger, rankBanner, chipNotice, ride }
 export function drawHud(v) {
+  if (illustrated) return art.drawHud(v);
   ctx.clearRect(0, 0, W, H);
   const p = v.p;
   if (!p) return;
@@ -134,15 +138,15 @@ export function drawHud(v) {
   ctx.restore();
 
   // ---- the rescued soldiers: the green pill of menuchip16 stretched around its two numbers (the stretch is mine),
-  //      white from menuchip18 for the eight frames after every rescue, then its Thank you!! bubble underneath
+  //      pickup flash (menuchip18) and the separate full-gauge bubble (08991a30)
   const pows = v.pows, pulse = pows > 0 ? 0.75 + 0.25 * (0.5 + 0.5 * Math.sin(v.frame * 0.35)) : 1;   // mine: it pulses while some wait on the field
-  const white = v.thank > 42;
+  const white = v.rescueFlash > 0;
   ctx.globalAlpha = pulse;
   pill(white);
   const ink = white ? { colour: '#202830' } : {};
   number(WHITE, p.powGauge, 48, 32, Object.assign({ right: true }, ink)); number(WHITE, v.need, 61, 32, ink);
   ctx.globalAlpha = 1;
-  if (v.thank > 0) raw(SPR.thank, 1, 49);
+  if (v.thankScale > 0) raw(SPR.thank, 1, 49, { dw: SPR.thank[3] * v.thankScale });
   if (p.riding) {                                                   // the robot's battery (menuchip09): mine, the game was never seen riding
     const t = clamp(p.rideTimer / v.ride, 0, 1);                    // under Thank you!! and the notices, so it never covers either
     raw(SPR.battery, 1, 92);
