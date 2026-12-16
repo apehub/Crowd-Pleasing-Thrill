@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>赤巾 · EMBER · 三维预览</title>
+<style>
+  :root {
+    --ink: #392c24; --muted: #796556; --red: #a63623; --line: #703b2129;
+    --edge: clamp(18px, 3.5vw, 60px);
+    --top: max(env(safe-area-inset-top), clamp(16px, 4vh, 42px));
+    --bottom: max(env(safe-area-inset-bottom), clamp(16px, 3.6vh, 38px));
+    color: var(--ink); font: 14px/1.4 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box }
+  body {
+    margin: 0; height: 100vh; height: 100dvh; overflow: hidden; user-select: none;
+    background: radial-gradient(ellipse at 48% 38%, #fbf3e4, #efe1cd 70%, #e4d1b9);
+  }
+  body::before {
+    content: ""; position: absolute; inset: 0; opacity: .15; mix-blend-mode: multiply;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' d='M0 0H180V180H0z'/%3E%3C/svg%3E");
+  }
+  main { position: absolute; inset: 0 0 calc(var(--bottom) + 54px) }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none }
+  canvas:active { cursor: grabbing }
+  #status { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%,-50%); color: var(--muted); white-space: nowrap }
+  #status button { color: var(--red); text-decoration: underline }
+  header, footer {
+    position: absolute; left: max(var(--edge), env(safe-area-inset-left)); right: max(var(--edge), env(safe-area-inset-right));
+    display: flex; align-items: center; justify-content: space-between; pointer-events: none;
+  }
+  header { top: var(--top) }
+  .identity, nav, .part, .hint { display: flex; align-items: center; gap: 12px }
+  h1 { margin: 0; font-size: 24px; line-height: 1.15; letter-spacing: .16em }
+  .code { margin-top: 5px; font: 600 10px/1 monospace; letter-spacing: .28em; color: var(--muted) }
+  svg { width: 18px; height: 18px; flex: none; stroke: currentColor; stroke-width: 1.7; fill: none; stroke-linejoin: round; stroke-linecap: round }
+  .identity svg { width: 43px; height: 44px; stroke: none; fill: var(--red) }
+  button, a {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap;
+    pointer-events: auto; cursor: pointer; height: 42px; padding: 0 14px; border-radius: 7px; border: 0;
+    font: inherit; font-weight: 600; font-size: 13px; color: var(--ink);
+    text-decoration: none; background: transparent; transition: background .15s, color .15s;
+  }
+  #download { border: 1px solid #64351a4d; background: #fff8e94a }
+  button:disabled { opacity: .45; cursor: default }
+  :is(a, button):focus-visible { outline: 2px solid var(--red); outline-offset: 2px }
+  @media (hover:hover) {
+    a:hover, #download:hover, button:enabled:hover { background: #a3431e16 }
+    button[aria-pressed=true]:hover { background: #922c1b }
+  }
+  footer { bottom: var(--bottom); min-height: 54px; color: var(--muted); font-size: 13px }
+  .part { max-width: calc(50% - 235px); gap: 9px }
+  .part svg { color: var(--red) }
+  #part { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  #part.chosen { color: var(--ink); font-weight: 650 }
+  .actions {
+    position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center;
+    padding: 5px; background: #fff8ebf2; border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: inset 0 1px #fffaf1, 0 4px 14px #6743170d; pointer-events: auto;
+  }
+  .actions i { width: 1px; height: 19px; margin: 0 5px; background: var(--line) }
+  [aria-pressed=true] { background: var(--red); color: #fff9ed }
+  .hint { gap: 9px }
+  .hint::before { content: ""; width: 3px; height: 3px; background: currentColor; border-radius: 50%; order: 1 }
+  .zoom { order: 2 }
+  .touch { display: none }
+  @media (pointer:coarse) { .touch { display: inline } .mouse { display: none } }
+  @media (max-width: 880px) {
+    main { inset: calc(var(--top) + 46px) 0 calc(var(--bottom) + 86px) }
+    footer { padding-top: 66px; font-size: 12px }
+    .actions { top: 0 }
+    .part { max-width: 52% }
+  }
+  @media (max-width: 540px), (max-height: 550px) {
+    :root { --edge: 14px }
+    h1 { font-size: 20px }
+    .code { font-size: 9px }
+    .identity { gap: 7px }
+    .identity svg { width: 34px; height: 37px }
+    nav { gap: 2px }
+    a { padding: 0 10px; height: 39px; gap: 5px }
+    .actions button { padding: 0 10px; gap: 5px }
+    .part, .hint { gap: 6px }
+  }
+  @media (max-width: 405px) {
+    .actions button { padding: 0 8px; min-width: 40px }
+    .actions button span, nav a:first-child svg { display: none }
+  }
+  @media (max-height: 550px) and (orientation: landscape) {
+    :root { --top: max(8px, env(safe-area-inset-top)); --bottom: max(8px, env(safe-area-inset-bottom)) }
+    main { inset: 0 0 calc(var(--bottom) + 46px) }
+    footer { min-height: 46px; padding: 0 }
+    .hint { display: none }
+    .part { position: absolute; bottom: 57px; max-width: 22%; font-size: 12px }
+    .actions { padding: 4px }
+    .actions button { height: 36px }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<main>
+  <canvas aria-label="赤巾三维模型，可拖动旋转、滚轮或双指缩放、点选部件"></canvas>
+  <div id="status" role="status">正在载入模型…</div>
+</main>
+<header>
+  <div class="identity">
+    <svg viewBox="0 0 44 44" aria-hidden="true">
+      <path d="M3 9 25 3l15 9-5 10-12 5L7 20z"/>
+      <path fill="#77291d" d="m7 20 16 7 12-5-13 16z"/>
+      <path fill="#f6dfc9" d="m8 10 17-4 10 6-13 2z"/>
+      <path d="m34 25 9-5-4 10 3 8-13-9z"/>
+    </svg>
+    <div><h1>赤巾</h1><div class="code">EMBER</div></div>
+  </div>
+  <nav aria-label="模型资源">
+    <a href="./ember/Views.png" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M8.5 4v16m7-16v16"/></svg>三视图
+    </a>
+    <a id="download" href="./ember/Ember.glb" download="Ember.glb">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>下载 GLB
+    </a>
+  </nav>
+</header>
+<footer>
+  <div class="part">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="3.5"/></svg>
+    <span id="part" aria-live="polite">点选查看部件</span>
+  </div>
+  <div class="actions" role="group" aria-label="模型控制">
+    <button data-view="home" aria-pressed="true">原角度</button>
+    <button data-view="front" aria-pressed="false">正面</button>
+    <button data-view="side" aria-pressed="false">侧面</button>
+    <button data-view="back" aria-pressed="false">背面</button>
+    <i aria-hidden="true"></i>
+    <button id="split" aria-pressed="false" aria-label="拆分" title="拆分" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7Zm-10 10 10 5 10-5M2 17l10 5 10-5"/></svg><span>拆分</span>
+    </button>
+    <button id="reset" aria-label="重置" title="重置">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10A8.5 8.5 0 1 1 5 17M3.5 4v6h6"/></svg><span>重置</span>
+    </button>
+  </div>
+  <div class="hint"><span>拖动旋转</span><span class="zoom"><span class="mouse">滚轮</span><span class="touch">双指</span>缩放</span></div>
+</footer>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = selector => document.querySelector(selector);
+const canvas = $('canvas'), status = $('#status'), label = $('#part'), split = $('#split');
+const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight(0xfff6ed, 0xe0bcaa, 1.28));
+const key = new THREE.DirectionalLight(0xffebd8, 1.65);
+key.position.set(.5, .72, .81);
+const fill = new THREE.DirectionalLight(0xfff8ec, .62);
+fill.position.set(.65, .4, -.8);
+scene.add(key, fill);
+
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .01, 30);
+const center = new THREE.Vector3(0, .5, 0);
+const views = {
+  home: new THREE.Vector3(-.46, .13, .88).normalize(), front: new THREE.Vector3(0, 0, 1),
+  side: new THREE.Vector3(-1, 0, 0), back: new THREE.Vector3(0, 0, -1)
+};
+const viewButtons = document.querySelectorAll('[data-view]');
+camera.position.copy(center).addScaledVector(views.home, 4);
+const controls = new OrbitControls(camera, canvas);
+controls.target.copy(center);
+controls.enablePan = false;
+controls.minZoom = .5;
+controls.maxZoom = 6;
+controls.rotateSpeed = .72;
+controls.update();
+
+// Keep a narrow contact patch visible even in level orthographic views.
+const map = document.createElement('canvas');
+map.width = map.height = 256;
+const ctx = map.getContext('2d');
+const gradient = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+for (const [at, alpha] of [[0, .48], [.28, .34], [.56, .12], [.82, .025], [1, 0]]) {
+  gradient.addColorStop(at, `rgba(255,255,255,${alpha})`);
+}
+ctx.fillStyle = gradient;
+ctx.fillRect(0, 0, 256, 256);
+const shadow = new THREE.Mesh(new THREE.PlaneGeometry(.96, .66), new THREE.MeshBasicMaterial({
+  color: 0x60371d, map: new THREE.CanvasTexture(map), transparent: true, depthWrite: false
+}));
+shadow.rotation.x = -Math.PI / 2;
+shadow.position.y = -.002;
+
+const direction = new THREE.Vector3();
+function render() {
+  direction.subVectors(camera.position, controls.target).normalize();
+  for (const button of viewButtons) {
+    button.setAttribute('aria-pressed', String(direction.dot(views[button.dataset.view]) > .99999));
+  }
+  const tilt = Math.max(0, .075 - Math.abs(direction.y));
+  shadow.rotation.set(-Math.PI / 2 + tilt, Math.atan2(direction.x, direction.z), 0, 'YXZ');
+  renderer.render(scene, camera);
+}
+controls.addEventListener('change', render);
+function setView(view) {
+  camera.position.copy(center).addScaledVector(views[view], 4);
+  controls.update();
+  render();
+}
+for (const button of viewButtons) button.onclick = () => setView(button.dataset.view);
+
+const parts = new Map(), owners = new Map(), meshes = [];
+let aspect = 1, spread = 0, widthNeeded = .95, heightNeeded = 1.16;
+const expansion = .72;
+function frame() {
+  const height = Math.max(heightNeeded, widthNeeded / aspect) * (1 + spread * expansion);
+  camera.top = height / 2;
+  camera.bottom = -camera.top;
+  camera.right = camera.top * aspect;
+  camera.left = -camera.right;
+  camera.updateProjectionMatrix();
+  render();
+}
+function resize() {
+  const { clientWidth: w, clientHeight: h } = canvas;
+  if (!w || !h) return;
+  aspect = w / h;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(w, h, false);
+  frame();
+}
+new ResizeObserver(resize).observe(canvas);
+resize();
+
+function prepare(model) {
+  model.updateMatrixWorld(true);
+  const bounds = new THREE.Box3(), box = new THREE.Box3();
+  model.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    for (const material of [mesh.material].flat()) {
+      if (!material.isMeshStandardMaterial) continue;
+      material.roughness = Math.max(.72, material.roughness);
+      material.metalness = Math.min(.12, material.metalness);
+    }
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    box.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+    bounds.union(box);
+    meshes.push(mesh);
+    // Only a tagged parent owns a part; all its meshes share one offset and selection.
+    let node = mesh.parent;
+    while (node && !(typeof node.userData.part === 'string' && node.userData.part.trim())) node = node.parent;
+    if (!node) return;
+    if (!parts.has(node)) parts.set(node, { box: new THREE.Box3(), rest: node.position.clone(), meshes: [] });
+    const part = parts.get(node);
+    part.box.union(box);
+    part.meshes.push(mesh);
+    owners.set(mesh, node);
+  });
+  if (bounds.isEmpty()) throw new Error('模型没有可见网格');
+  const size = bounds.getSize(new THREE.Vector3());
+  const offset = bounds.getCenter(new THREE.Vector3()).sub(center);
+  camera.position.add(offset);
+  controls.target.add(offset);
+  center.add(offset);
+  shadow.position.set(center.x, bounds.min.y - .002, center.z);
+  heightNeeded = size.y * 1.17;
+  widthNeeded = Math.max(size.x, size.z) * 1.18;
+  for (const part of parts.values()) {
+    part.shift = part.box.getCenter(new THREE.Vector3()).sub(center).multiplyScalar(expansion);
+  }
+  for (const [node, part] of parts) {
+    // Remove inherited displacement, then convert the world vector to parent space.
+    let ancestor = node.parent;
+    while (ancestor && !parts.has(ancestor)) ancestor = ancestor.parent;
+    part.local = part.shift.clone();
+    if (ancestor) part.local.sub(parts.get(ancestor).shift);
+    if (node.parent) part.local.applyMatrix3(new THREE.Matrix3().setFromMatrix4(node.parent.matrixWorld).invert());
+  }
+  split.disabled = parts.size < 2;
+  scene.add(model, shadow);
+  frame();
+}
+
+let animation;
+function separate(open, instant = false) {
+  cancelAnimationFrame(animation);
+  split.setAttribute('aria-pressed', String(open));
+  const from = spread, start = performance.now();
+  const duration = instant || matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420;
+  function step(now) {
+    const t = duration ? Math.min(1, (now - start) / duration) : 1;
+    spread = THREE.MathUtils.lerp(from, Number(open), t * t * (3 - 2 * t));
+    let floor = 0;
+    for (const [node, part] of parts) {
+      node.position.copy(part.rest).addScaledVector(part.local, spread);
+      floor = Math.min(floor, part.box.min.y + part.shift.y * spread);
+    }
+    shadow.position.y = floor - .002;
+    shadow.material.opacity = 1 - .7 * spread;
+    shadow.scale.setScalar(1 + spread * expansion);
+    frame();
+    if (t < 1) animation = requestAnimationFrame(step);
+  }
+  step(start);
+}
+split.onclick = () => separate(split.getAttribute('aria-pressed') !== 'true');
+
+// Highlight copies only: the GLB can share materials between unrelated parts.
+const originals = new Map();
+function highlight(material) {
+  const copy = material.clone();
+  if (copy.emissive) copy.emissive.add(new THREE.Color(0x79391a));
+  else if (copy.color) copy.color.lerp(new THREE.Color(0xffac64), .24);
+  return copy;
+}
+function select(node) {
+  for (const [mesh, original] of originals) {
+    for (const copy of [mesh.material].flat()) copy.dispose();
+    mesh.material = original;
+  }
+  originals.clear();
+  label.textContent = node ? node.userData.part : '点选查看部件';
+  label.classList.toggle('chosen', !!node);
+  if (node) {
+    for (const mesh of parts.get(node).meshes) {
+      originals.set(mesh, mesh.material);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(highlight) : highlight(mesh.material);
+    }
+  }
+  render();
+}
+const ray = new THREE.Raycaster(), pointer = new THREE.Vector2();
+let press;
+canvas.addEventListener('pointerdown', e => { press = e.isPrimary && e.button === 0 ? e : null });
+canvas.addEventListener('pointermove', e => {
+  if (press && Math.hypot(e.clientX - press.clientX, e.clientY - press.clientY) > 5) press = null;
+});
+canvas.addEventListener('pointercancel', () => { press = null });
+canvas.addEventListener('pointerup', e => {
+  if (!press || e.pointerId !== press.pointerId) return;
+  press = null;
+  const r = canvas.getBoundingClientRect();
+  pointer.set(2 * (e.clientX - r.left) / r.width - 1, 1 - 2 * (e.clientY - r.top) / r.height);
+  ray.setFromCamera(pointer, camera);
+  select(owners.get(ray.intersectObjects(meshes, false)[0]?.object));
+});
+$('#reset').onclick = () => {
+  camera.zoom = 1;
+  separate(false, true);
+  setView('home');
+  select();
+};
+
+try {
+  const gltf = await new GLTFLoader().loadAsync($('#download').href);
+  prepare(gltf.scene);
+  status.hidden = true;
+} catch (error) {
+  console.error(error);
+  status.textContent = '模型加载失败';
+  const retry = document.createElement('button');
+  retry.textContent = '重新加载';
+  retry.onclick = () => location.reload();
+  status.append(retry);
+}
+</script>
+</body>
+</html>

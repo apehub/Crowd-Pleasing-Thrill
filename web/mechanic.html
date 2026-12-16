@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>机械师 · 三维预览</title>
+<style>
+  :root {
+    --ink: #392e25;
+    --muted: #756454;
+    --rust: #a34422;
+    --line: #684c302e;
+    --edge: clamp(20px, 3.4vw, 58px);
+    --top: max(env(safe-area-inset-top), clamp(20px, 4vh, 42px));
+    --bottom: max(env(safe-area-inset-bottom), clamp(18px, 3.6vh, 38px));
+    color: var(--ink);
+    font: 14px/1.4 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box }
+  body {
+    margin: 0; height: 100vh; height: 100dvh; overflow: hidden; user-select: none;
+    background: radial-gradient(ellipse at 48% 39%, #f8efde, #ede0ca 70%, #e3d1b6);
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; opacity: .17; mix-blend-mode: multiply; pointer-events: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' d='M0 0H180V180H0z'/%3E%3C/svg%3E");
+  }
+  main { position: absolute; inset: 0 0 max(0px, calc(var(--bottom) + 67px - 7vh)); }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none }
+  canvas:active { cursor: grabbing }
+  header, footer {
+    position: absolute; left: var(--edge); right: var(--edge); display: flex;
+    align-items: center; justify-content: space-between; pointer-events: none;
+  }
+  header { top: var(--top) }
+  h1 { margin: 0; font-size: 23px; line-height: 1.15; letter-spacing: .1em; font-weight: 700 }
+  .identity { display: flex; gap: 13px; align-items: center }
+  .identity svg { color: var(--rust); width: 41px; height: 45px }
+  .code { margin-top: 5px; font: 600 10px/1 monospace; letter-spacing: .25em; color: var(--muted) }
+  svg { width: 18px; height: 18px; flex-shrink: 0; stroke: currentColor; stroke-width: 1.7; fill: none; stroke-linecap: round; stroke-linejoin: round }
+  button, a {
+    pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    height: 42px; padding: 0 16px; border: 0; border-radius: 7px; cursor: pointer;
+    font: inherit; font-size: 13px; font-weight: 600; letter-spacing: .035em;
+    text-decoration: none; color: inherit; background: transparent; transition: background .15s, color .15s;
+  }
+  a { font-size: 13px; border: 1px solid #54351a50; background: #fff6e448 }
+  button:disabled { opacity: .45; cursor: default }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--rust); outline-offset: 3px }
+  @media (hover:hover) {
+    a:hover, button:enabled:hover { background: #ac6b3220 }
+    button[aria-pressed=true]:hover { background: #8c381c }
+  }
+  footer { bottom: var(--bottom); min-height: 52px; color: var(--muted); font-size: 13px }
+  .part { display: flex; align-items: center; gap: 10px; max-width: calc(50% - 140px) }
+  .part svg { color: var(--rust) }
+  #part { overflow-wrap: anywhere }
+  #part.chosen { color: var(--ink); font-weight: 650; border-left: 2px solid var(--rust); padding-left: 10px }
+  .actions {
+    position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center;
+    white-space: nowrap; padding: 4px; color: var(--ink); border: 1px solid var(--line); border-radius: 11px;
+    background: #fff7e9e8; box-shadow: 0 3px 10px #6743170c, inset 0 1px #fff9ee; pointer-events: auto;
+  }
+  .actions::before { content: ""; width: 1px; height: 18px; margin: 0 4px; order: 1; background: var(--line) }
+  #reset { order: 2 }
+  [aria-pressed=true] { background: var(--rust); color: #fff7e9 }
+  .hint { display: flex; align-items: center; gap: 10px }
+  .hint::before { content: ""; width: 3px; height: 3px; background: currentColor; border-radius: 50%; order: 1 }
+  .zoom { order: 2 }
+  .touch { display: none }
+  @media (pointer:coarse) { .touch { display: inline } .mouse { display: none } }
+  #status { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); white-space: nowrap; color: var(--muted) }
+  #status button { color: var(--rust); text-decoration: underline }
+  @media (max-width: 740px) and (orientation:portrait) {
+    main { inset: calc(var(--top) + 48px) 0 calc(var(--bottom) + 88px) }
+    footer { padding-top: 70px; font-size: 12px }
+    .actions { top: 0 }
+    .actions button { padding: 0 10px; gap: 5px }
+    .part { max-width: 52%; gap: 6px }
+    .hint { gap: 6px }
+  }
+  @media (max-width: 740px), (max-height: 550px) {
+    h1 { font-size: 19px }
+    .identity { gap: 9px }
+    .identity svg { width: 33px; height: 36px }
+    .code { font-size: 9px; letter-spacing: .2em }
+    a { height: 38px; padding: 0 12px }
+  }
+  @media (orientation:landscape) and (max-height: 550px) {
+    :root { --edge: 14px; --top: 14px; --bottom: 14px }
+    main { inset: 0 }
+    .hint { display: none }
+    .actions { left: auto; right: 0; transform: none; flex-direction: column }
+    .actions::before { height: 1px; width: 70% }
+    .actions button { width: 100%; padding: 0 9px; height: 36px }
+    .part { max-width: 25% }
+    footer { align-items: end; min-height: 85px }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<main>
+  <canvas aria-label="机械师三维模型，可拖动旋转、滚轮或双指缩放、点选部件"></canvas>
+  <div role="status" id="status">正在载入模型…</div>
+</main>
+<header>
+  <div class="identity">
+    <svg viewBox="0 0 40 44" aria-hidden="true">
+      <path fill="currentColor" stroke="none" fill-rule="evenodd" d="M20 0 39 11v22L20 44 1 33V11ZM20 6 6 14v16l14 8 14-8V14Z M20 11l9.5 5.5v11L20 33l-9.5-5.5v-11ZM20 16.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 1 0 0-11Z"/>
+    </svg>
+    <div><h1>机械师</h1><div class="code">MECHANIC</div></div>
+  </div>
+  <a id="download" href="./Mechanic.glb" download="Mechanic.glb">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>下载 GLB
+  </a>
+</header>
+<footer>
+  <div class="part">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="3.5"/></svg>
+    <span id="part" aria-live="polite">点选查看部件</span>
+  </div>
+  <div class="actions">
+    <button type="button" id="scarf" aria-pressed="false" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6q9 4 18 0v5l-9 9-9-9zM3 9q9 4 18 0"/></svg><span>隐藏围巾</span>
+    </button>
+    <button type="button" id="split" aria-pressed="false" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7Zm-10 10 10 5 10-5M2 17l10 5 10-5"/></svg>拆分
+    </button>
+    <button type="button" id="reset" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10A8.5 8.5 0 1 1 5 17M3.5 4v6h6"/></svg>重置
+    </button>
+  </div>
+  <div class="hint"><span>拖动旋转</span><span class="zoom"><span class="mouse">滚轮</span><span class="touch">双指</span>缩放</span></div>
+</footer>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = selector => document.querySelector(selector);
+const canvas = $('canvas'), status = $('#status'), part = $('#part');
+const split = $('#split'), reset = $('#reset'), scarf = $('#scarf');
+let wrap;
+const scene = new THREE.Scene();
+const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+renderer.toneMapping = THREE.NoToneMapping;
+scene.add(new THREE.HemisphereLight(0xfff6ec, 0xe5b9a1, 1.23));
+const key = new THREE.DirectionalLight(0xfff3e5, 2.18);
+key.position.set(.3, .82, .55);
+scene.add(key);
+
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .01, 40);
+const target = new THREE.Vector3(.08, .75, .04);
+const angle = THREE.MathUtils.degToRad(26);
+camera.position.set(-Math.sin(angle), .14, Math.cos(angle)).multiplyScalar(5).add(target);
+const controls = new OrbitControls(camera, canvas);
+controls.target.copy(target);
+controls.minZoom = .5;
+controls.maxZoom = 6;
+controls.rotateSpeed = .72;
+controls.update();
+controls.saveState();
+const render = () => renderer.render(scene, camera);
+controls.addEventListener('change', render);
+
+// Orthographic framing is separate from user zoom, including during a split.
+let aspect, spread = 0, widthNeeded = 1.45;
+const expansion = .62;
+function frame() {
+  const height = Math.max(1.85, widthNeeded / aspect) * (1 + spread * expansion);
+  camera.top = height / 2;
+  camera.bottom = -camera.top;
+  camera.right = camera.top * aspect;
+  camera.left = -camera.right;
+  camera.updateProjectionMatrix();
+  render();
+}
+function resize() {
+  const { clientWidth: w, clientHeight: h } = canvas;
+  if (!w || !h) return;
+  aspect = w / h;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(w, h, false);
+  frame();
+}
+new ResizeObserver(resize).observe(canvas);
+resize();
+
+// Two soft falloffs on the ground: a broad penumbra and a closer contact patch.
+function groundShadow() {
+  const map = document.createElement('canvas');
+  map.width = map.height = 256;
+  const ctx = map.getContext('2d');
+  const gradient = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  for (const [at, opacity] of [[0, .54], [.25, .4], [.52, .17], [.8, .035], [1, 0]]) {
+    gradient.addColorStop(at, `rgba(255,255,255,${opacity})`);
+  }
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 256, 256);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.64, 1.12), new THREE.MeshBasicMaterial({
+    map: new THREE.CanvasTexture(map), color: 0x53361e, transparent: true, depthWrite: false
+  }));
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = -.003;
+  return mesh;
+}
+const shadow = groundShadow();
+const meshes = [], owners = new Map(), parts = new Map();
+function nearestPart(node) {
+  for (; node; node = node.parent) {
+    if (typeof node.userData.part === 'string' && node.userData.part.trim()) return node;
+  }
+}
+function prepare(model) {
+  model.updateMatrixWorld(true);
+  const bounds = new THREE.Box3();
+  const box = new THREE.Box3();
+  let radius = 0;
+  model.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    meshes.push(mesh);
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    box.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+    bounds.union(box);
+    const dx = Math.max(Math.abs(box.min.x - target.x), Math.abs(box.max.x - target.x));
+    const dz = Math.max(Math.abs(box.min.z - target.z), Math.abs(box.max.z - target.z));
+    radius = Math.max(radius, Math.hypot(dx, dz));
+    const owner = nearestPart(mesh);
+    if (!owner) return;
+    owners.set(mesh, owner);
+    if (!parts.has(owner)) parts.set(owner, { box: new THREE.Box3(), rest: owner.position.clone() });
+    parts.get(owner).box.union(box);
+  });
+  if (bounds.isEmpty()) throw new Error('模型没有可见网格');
+  widthNeeded = 2.16 * radius;
+  const center = bounds.getCenter(new THREE.Vector3());
+  for (const p of parts.values()) {
+    p.shift = p.box.getCenter(new THREE.Vector3()).sub(center).multiplyScalar(expansion);
+  }
+  // A nested part inherits its nearest moving ancestor's world offset. Convert
+  // only the remaining vector to local space, preserving parent rotation/scale.
+  for (const [node, p] of parts) {
+    let ancestor = node.parent;
+    while (ancestor && !parts.has(ancestor)) ancestor = ancestor.parent;
+    p.local = p.shift.clone();
+    if (ancestor) p.local.sub(parts.get(ancestor).shift);
+    if (node.parent) p.local.applyMatrix3(new THREE.Matrix3().setFromMatrix4(node.parent.matrixWorld).invert());
+  }
+  wrap = model.getObjectByName('mask');
+  scarf.disabled = !wrap;
+  split.disabled = parts.size < 2;
+  reset.disabled = false;
+  scene.add(model, shadow);
+  frame();
+}
+
+let animation;
+function separate(open, immediate = false) {
+  cancelAnimationFrame(animation);
+  split.setAttribute('aria-pressed', String(open));
+  const from = spread, to = Number(open), start = performance.now();
+  const duration = immediate || matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420;
+  function step(now) {
+    const t = duration ? Math.min(1, (now - start) / duration) : 1;
+    spread = THREE.MathUtils.lerp(from, to, t * t * (3 - 2 * t));
+    for (const [node, p] of parts) node.position.copy(p.rest).addScaledVector(p.local, spread);
+    shadow.position.y = Math.min(0, ...Array.from(parts.values(), p => p.box.min.y + p.shift.y * spread)) - .003;
+    shadow.material.opacity = 1 - .6 * spread;
+    shadow.scale.setScalar(1 + expansion * spread);
+    frame();
+    if (t < 1) animation = requestAnimationFrame(step);
+  }
+  step(start);
+}
+split.onclick = () => separate(split.getAttribute('aria-pressed') !== 'true');
+function showScarf(visible) {
+  if (!wrap) return;
+  wrap.visible = visible;
+  scarf.setAttribute('aria-pressed', String(!visible));
+  scarf.querySelector('span').textContent = visible ? '隐藏围巾' : '显示围巾';
+  select();
+  render();
+}
+scarf.onclick = () => showScarf(!wrap.visible);
+reset.onclick = () => {
+  showScarf(true);
+  controls.reset();
+  separate(false, true);
+  select();
+};
+function select(node) {
+  part.textContent = node ? node.userData.part : '点选查看部件';
+  part.classList.toggle('chosen', !!node);
+}
+const ray = new THREE.Raycaster(), pointer = new THREE.Vector2();
+let press;
+canvas.addEventListener('pointerdown', e => {
+  press = e.isPrimary && e.button === 0 ? e : null;
+});
+canvas.addEventListener('pointermove', e => {
+  if (press && Math.hypot(e.clientX - press.clientX, e.clientY - press.clientY) > 5) press = null;
+});
+canvas.addEventListener('pointercancel', () => { press = null });
+canvas.addEventListener('pointerup', e => {
+  if (!press || e.pointerId !== press.pointerId) return;
+  press = null;
+  const r = canvas.getBoundingClientRect();
+  pointer.set(2 * (e.clientX - r.left) / r.width - 1, 1 - 2 * (e.clientY - r.top) / r.height);
+  ray.setFromCamera(pointer, camera);
+  const hit = ray.intersectObjects(meshes, false).find(({ object }) => owners.get(object)?.visible !== false);
+  select(owners.get(hit?.object));
+});
+
+try {
+  const gltf = await new GLTFLoader().loadAsync($('#download').href);
+  prepare(gltf.scene);
+  status.hidden = true;
+} catch (error) {
+  console.error(error);
+  status.textContent = '模型加载失败';
+  const retry = document.createElement('button');
+  retry.textContent = '重新加载';
+  retry.onclick = () => location.reload();
+  status.append(retry);
+}
+</script>
+</body>
+</html>
