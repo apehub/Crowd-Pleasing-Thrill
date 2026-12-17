@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>07 狙击手 · SNIPER · 三维预览</title>
+<style>
+  :root {
+    --ink: #303428; --muted: #6a684e; --accent: #545e3f; --line: #595d422e;
+    --edge: clamp(18px, 3.5vw, 60px);
+    --top: max(env(safe-area-inset-top), clamp(16px, 4vh, 42px));
+    --bottom: max(env(safe-area-inset-bottom), clamp(16px, 3.6vh, 38px));
+    color: var(--ink); font: 14px/1.4 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box }
+  body {
+    margin: 0; height: 100vh; height: 100dvh; overflow: hidden; user-select: none;
+    background: radial-gradient(ellipse at 48% 38%, #fffdf3, #f1efdf 70%, #e4e0cb);
+  }
+  body::before {
+    content: ""; position: absolute; inset: 0; opacity: .15; mix-blend-mode: multiply;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' d='M0 0H180V180H0z'/%3E%3C/svg%3E");
+  }
+  main { position: absolute; inset: 24px 0 calc(var(--bottom) + 54px) }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none }
+  canvas:active { cursor: grabbing }
+  #status { position: absolute; inset: auto auto 0 50%; transform: translateX(-50%); color: var(--muted); white-space: nowrap; padding:6px 12px; background:#faf7eced; border-radius:8px }
+  #visor[aria-pressed=true] { color:#fffdf3; background:var(--accent) }
+  #visor[aria-pressed=true]:enabled:hover { background:#424a31 }
+  #status.switching {
+    top: auto; bottom: 8px; transform: translateX(-50%); padding: 0 12px; line-height: 40px;
+    border-radius: 9px; background: #fffbf1f2; box-shadow: 0 2px 12px #57301812;
+  }
+  #status, #status.switching { max-width:min(490px,95%); width:max-content; white-space:normal; text-align:center; line-height:1.45; overflow-wrap:anywhere; padding:8px 14px }
+  #status button { color: var(--accent); text-decoration: underline; padding: 0 6px; height:30px }
+  #mode { font-weight: 500; letter-spacing:0; font-size:11px; color:var(--muted); margin-left:5px }
+  #gallery { background:#faf7ec; color:var(--ink); border:1px solid var(--line); width:min(96vw,1500px); max-width:96vw; max-height:94dvh; border-radius:12px; padding:12px }
+  [hidden], #gallery:not([open]) { display:none !important }
+  #gallery[open] { display:block; position:fixed; margin:auto; inset:0; height:fit-content; z-index:10 }
+  #gallery::backdrop { background:#16181088 }
+  main.still #poster { height:calc(100% - 58px) !important }
+  @media (max-height:450px) { main.still #poster { height:calc(100% - 76px) !important } #status, #status.switching { font-size:12px; padding:4px 8px } }
+  #gallery img { display:block; width:100%; max-height:77dvh; object-fit:contain }
+  #gallery button { display:block; margin:auto; background:var(--accent); color:white }
+  header, footer {
+    position: absolute; left: max(var(--edge), env(safe-area-inset-left)); right: max(var(--edge), env(safe-area-inset-right));
+    display: flex; align-items: center; justify-content: space-between; pointer-events: none;
+  }
+  header { top: var(--top) }
+  .identity, nav, .part, .hint { display: flex; align-items: center; gap: 12px }
+  h1 { margin: 0; font-size: 24px; line-height: 1.15; letter-spacing: .16em }
+  .code { margin-top: 5px; font: 600 10px/1 monospace; letter-spacing: .28em; color: var(--muted) }
+  svg { width: 18px; height: 18px; flex: none; stroke: currentColor; stroke-width: 1.7; fill: none; stroke-linejoin: round; stroke-linecap: round }
+  .identity svg { width: 43px; height: 44px; stroke: none; fill: var(--accent) }
+  button, a {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap;
+    pointer-events: auto; cursor: pointer; height: 42px; padding: 0 14px; border-radius: 7px; border: 0;
+    font: inherit; font-weight: 600; font-size: 13px; color: var(--ink);
+    text-decoration: none; background: transparent; transition: background .15s, color .15s;
+  }
+  #download { border: 1px solid #80461e4d; background: #fffbf14a }
+  button:disabled { opacity: .45; cursor: default }
+  :is(a, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+  @media (hover:hover) {
+    a:hover, #download:hover, button:enabled:hover { background: #545e3f16 }
+    button[aria-pressed=true]:hover { background: #424a31 }
+  }
+  footer { bottom: var(--bottom); min-height: 54px; color: var(--muted); font-size: 13px }
+  .part { max-width: calc(50% - 235px); gap: 9px }
+  .part svg { color: var(--accent) }
+  #part { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  #part.chosen { color: var(--ink); font-weight: 650 }
+  .poses, .actions {
+    display: flex; align-items: center;
+    padding: 5px; background: #fffbf1f2; border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: inset 0 1px #fffaf1, 0 4px 14px #5730180d; pointer-events: auto;
+  }
+  .actions { position: absolute; left: 50%; transform: translateX(-50%) }
+  .actions i { width: 1px; height: 19px; margin: 0 5px; background: var(--line) }
+  .pose-row {
+    position: absolute; top: calc(100% + 16px); left: 0; right: 0;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  .poses { padding: 4px }
+  #visor { border: 1px solid var(--line); background: #fffbf1c9 }
+  #visor:enabled:hover { background: #f4dfc2 }
+  .poses button { height: 36px; padding: 0 12px }
+  .poses button:disabled[aria-pressed=true] { opacity: 1 }
+  [aria-pressed=true] { background: var(--accent); color: #fffbf1 }
+  .hint { gap: 9px }
+  .hint::before { content: ""; width: 3px; height: 3px; background: currentColor; border-radius: 50%; order: 1 }
+  .zoom { order: 2 }
+  .touch { display: none }
+  @media (pointer:coarse) { .touch { display: inline } .mouse { display: none } }
+  @media (max-width: 880px) {
+    main { inset: calc(var(--top) + 102px) 0 calc(var(--bottom) + 86px) }
+    .pose-row { top: calc(100% + 12px); justify-content: center }
+    footer { padding-top: 66px; font-size: 12px }
+    .actions { top: 0 }
+    .part { max-width: 52% }
+  }
+  @media (max-width: 540px), (max-height: 550px) {
+    :root { --edge: 14px }
+    h1 { font-size: 20px }
+    .code { font-size: 9px }
+    .identity { gap: 7px }
+    .identity svg { width: 34px; height: 37px }
+    nav { gap: 2px }
+    a { padding: 0 10px; height: 39px; gap: 5px }
+    .actions button { padding: 0 10px; gap: 5px }
+    .part, .hint { gap: 6px }
+  }
+  @media (max-width: 405px) {
+    .actions button { padding: 0 8px; min-width: 40px }
+    .actions button span, nav a:first-child svg, #visor span { display: none }
+    #visor { width: 42px; padding: 0 }
+  }
+  @media (max-width: 355px) {
+    :root { --edge: 9px }
+    a { padding: 0 6px }
+    .actions button { padding: 0 6px }
+    .hint { display: none }
+    .part { max-width: 100% }
+  }
+  @media (max-height: 550px) and (orientation: landscape) {
+    .pose-row { top: calc(100% + 8px); justify-content: space-between }
+    .poses button { padding: 0 8px; height: 34px }
+    :root { --top: max(8px, env(safe-area-inset-top)); --bottom: max(8px, env(safe-area-inset-bottom)) }
+    main { inset: 0 0 calc(var(--bottom) + 46px) }
+    footer { min-height: 46px; padding: 0 }
+    .hint { display: none }
+    .part { position: absolute; bottom: 57px; max-width: 22%; font-size: 12px }
+    .actions { padding: 4px }
+    .actions button { height: 36px }
+  }
+  @media (min-width:881px) and (max-aspect-ratio: 13/10) { main { top: calc(var(--top) + 106px) } }
+  @media (max-width:360px) { .actions button { padding:0 5px } .identity svg { display:none } }
+  @media (max-height:550px) and (orientation:landscape) { main { inset:0 15% calc(var(--bottom) + 46px) } .pose-row { align-items:flex-start } .poses {flex-direction:column} }
+  @media (max-width:500px) and (orientation:portrait) { #status { font-size:12px } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<main>
+  <img id="poster" src="./sniper/Portrait.webp" alt="07 狙击手展示版渲染" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none">
+  <canvas aria-label="狙击手三维模型，迷彩宽檐帽、金肤、茶色风镜和双侧耳罩，可拖动旋转、滚轮或双指缩放、点选部件"></canvas>
+  <div id="status" role="status">若只显示图片，请下载完整的 Sniper_Offline.html，用支持脚本的浏览器打开。</div>
+</main>
+<header>
+  <div class="identity">
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#37392c" d="M6 27C5 11 11 3 24 3s19 8 18 24l-4 11H9Z"/>
+      <rect x="9" y="14" width="30" height="29" rx="11" fill="#e3a547"/>
+      <path fill="#38352a" d="M8 21h32v9q-2 8-12 4l-4-4-4 4Q10 37 8 30Z"/>
+      <path fill="#77704a" d="M9 19C8 2 40 2 39 19L25 22Z"/>
+      <path fill="#9c8757" d="M6 19q17-4 36 0l-3 5q-16-4-30 0Z"/>
+      <path fill="#403d33" d="M1 22q0-3 6-3l2 16q-8 3-8-4Zm46 0q0-3-6-3l-2 16q8 3 8-4Z"/>
+      <path fill="#fcf1cf" fill-rule="evenodd" d="M19 12a5 4 0 1 1 8 3v1h-6v-1a5 4 0 0 1-2-3Zm2 0a1 1.4 0 1 0 2 0 1 1.4 0 1 0-2 0Zm4 0a1 1.4 0 1 0 2 0 1 1.4 0 1 0-2 0Z"/>
+      <path stroke="#110f0b" stroke-width="3.5" d="M18 26v3m12-3v3"/>
+    </svg>
+    <div><h1>狙击手</h1><div class="code">07 / SNIPER<span id="mode"></span></div></div>
+  </div>
+  <div class="pose-row">
+    <div class="poses" role="group" aria-label="模型姿态">
+      <button data-file="Sniper.glb" aria-pressed="true" title="造型展示">造型展示</button>
+      <button data-file="Sniper_A.glb" aria-pressed="false">空手 A 姿</button>
+    </div>
+    <button id="visor" aria-label="隐藏风镜" title="隐藏风镜" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M2 8q10-3 20 0v6q0 4-7 3l-3-3-3 3q-7 1-7-3ZM6 11h3m6 0h3"/>
+        <path id="visor-off" d="M3 3l18 18"/>
+      </svg><span>隐藏风镜</span>
+    </button>
+  </div>
+  <nav aria-label="模型资源">
+    <a id="views" href="./sniper/Views.png" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M8.5 4v16m7-16v16"/></svg>三视图
+    </a>
+    <a id="download" href="./sniper/Sniper.glb" download="Sniper.glb">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>下载 GLB
+    </a>
+  </nav>
+</header>
+<footer>
+  <div class="part">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="3.5"/></svg>
+    <span id="part" aria-live="polite">点选查看部件</span>
+  </div>
+  <div class="actions" role="group" aria-label="模型控制">
+    <button data-view="home" aria-pressed="true">原角度</button>
+    <button data-view="front" aria-pressed="false">正面</button>
+    <button data-view="side" aria-pressed="false">侧面</button>
+    <button data-view="back" aria-pressed="false">背面</button>
+    <i aria-hidden="true"></i>
+    <button id="split" aria-pressed="false" aria-label="拆分" title="拆分" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7Zm-10 10 10 5 10-5M2 17l10 5 10-5"/></svg><span>拆分</span>
+    </button>
+    <button id="reset" aria-label="重置" title="重置">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10A8.5 8.5 0 1 1 5 17M3.5 4v6h6"/></svg><span>重置</span>
+    </button>
+  </div>
+  <div class="hint"><span>拖动旋转</span><span class="zoom"><span class="mouse">滚轮</span><span class="touch">双指</span>缩放</span></div>
+</footer>
+<dialog id="gallery"><img alt="当前姿态正面、侧面和背面"><button type="button">返回模型</button></dialog>
+<!-- embedded assets -->
+<script id="viewer">
+// Keep controls, model data and the gallery available even if the 3D library fails to start.
+const launchSniper = (function () {
+'use strict';
+const $ = selector => document.querySelector(selector);
+const canvas = $('canvas'), status = $('#status'), label = $('#part'), split = $('#split');
+const poses = document.querySelectorAll('[data-file]');
+const viewButtons = document.querySelectorAll('[data-view]');
+const download = $('#download'), visor = $('#visor'), gallery = $('#gallery');
+const embedded = document.getElementById('embedded-assets');
+let fileData = null, staticMode = false;
+const buffers = new Map(), links = new Map();
+
+function decodeFile(file) {
+  if (!buffers.has(file)) {
+    if (!fileData[file]) throw new Error(file + ' 缺失，请重新下载离线页');
+    const binary = atob(fileData[file]);
+    const data = new Uint8Array(binary.length);
+    for (let i = 0; i < data.length; i++) data[i] = binary.charCodeAt(i);
+    buffers.set(file, data.buffer);
+  }
+  return buffers.get(file);
+}
+function assetUrl(file) {
+  if (!fileData) return `./sniper/${file}?v=2`;
+  if (!fileData[file]) return '';
+  if (file.endsWith('.webp')) return 'data:image/webp;base64,' + fileData[file];
+  // Only an explicit GLB download uses this target; parsing never reads the link.
+  if (!links.has(file)) {
+    try {
+      const blob = new Blob([decodeFile(file)], {type:'model/gltf-binary'});
+      links.set(file, URL.createObjectURL(blob));
+    } catch (_) {
+      links.set(file, 'data:model/gltf-binary;base64,' + fileData[file]);
+    }
+  }
+  return links.get(file);
+}
+async function readModel(file) {
+  if (fileData) return decodeFile(file);
+  const response = await fetch(assetUrl(file));
+  if (!response.ok) throw new Error(file + ' HTTP ' + response.status);
+  return response.arrayBuffer();
+}
+function updateLinks(button) {
+  const file = button.dataset.file;
+  const sheet = file.endsWith('_A.glb') ? 'A_Views' : 'Views';
+  download.download = file;
+  download.hidden = !!fileData && !fileData[file];
+  download.href = assetUrl(file);
+  $('#views').href = assetUrl(sheet + (fileData ? '.webp' : '.png'));
+}
+$('#views').onclick = e => {
+  e.preventDefault();
+  $('#gallery img').src = $('#views').href;
+  if (gallery.showModal) gallery.showModal();
+  else gallery.setAttribute('open', '');
+};
+function closeGallery() {
+  if (gallery.close) gallery.close();
+  else gallery.removeAttribute('open');
+}
+$('#gallery button').onclick = closeGallery;
+gallery.onclick = e => { if (e.target === gallery) closeGallery(); };
+
+function startViewer(THREE, GLTFLoader, OrbitControls) {
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true }); }
+catch (error) {
+  console.warn('WebGL 2', error);
+  fallback('无法启动 WebGL 2');
+  return;
+}
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fallback('三维显示已中断'); });
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight(0xfff8ed, 0xd7cfb3, 1.47));
+const key = new THREE.DirectionalLight(0xfff6e8, 1.73);
+const fill = new THREE.DirectionalLight(0xfff8ee, .62);
+fill.position.set(-.7, .42, .6);
+scene.add(key, key.target, fill);
+
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .01, 30);
+const center = new THREE.Vector3(0, .5, 0);
+const views = {
+  home: new THREE.Vector3(-.47, .166, .883).normalize(), front: new THREE.Vector3(0, 0, 1),
+  side: new THREE.Vector3(-1, 0, 0), back: new THREE.Vector3(0, 0, -1)
+};
+camera.position.copy(center).addScaledVector(views.home, 4);
+const controls = new OrbitControls(camera, canvas);
+controls.target.copy(center);
+controls.enablePan = false;
+controls.minZoom = .5;
+controls.maxZoom = 6;
+controls.rotateSpeed = .72;
+controls.update();
+
+// Keep a narrow contact patch visible even in level orthographic views.
+const map = document.createElement('canvas');
+map.width = map.height = 256;
+const ctx = map.getContext('2d');
+const gradient = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+for (const [at, alpha] of [[0, .48], [.28, .34], [.56, .12], [.82, .025], [1, 0]]) {
+  gradient.addColorStop(at, `rgba(255,255,255,${alpha})`);
+}
+ctx.fillStyle = gradient;
+ctx.fillRect(0, 0, 256, 256);
+const shadow = new THREE.Mesh(new THREE.PlaneGeometry(.96, .66), new THREE.MeshBasicMaterial({
+  color: 0x58322c, map: new THREE.CanvasTexture(map), transparent: true, depthWrite: false
+}));
+shadow.rotation.x = -Math.PI / 2;
+shadow.position.y = -.002;
+
+const direction = new THREE.Vector3();
+function render() {
+  if (staticMode) return;
+  direction.subVectors(camera.position, controls.target).normalize();
+  key.target.position.copy(center);
+  key.position.set(.9, .74, .58).applyQuaternion(camera.quaternion).add(center);
+  for (const button of viewButtons) {
+    button.setAttribute('aria-pressed', String(direction.dot(views[button.dataset.view]) > .99999));
+  }
+  const tilt = Math.max(0, .075 - Math.abs(direction.y));
+  shadow.rotation.set(-Math.PI / 2 + tilt, Math.atan2(direction.x, direction.z), 0, 'YXZ');
+  if (current) {
+    // Fit the true projected silhouette, not a cube around the object.
+    current.model.updateMatrixWorld(true);
+    const right=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion),up=new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion);
+    const p=new THREE.Vector3(); let l=Infinity,r=-Infinity,b=Infinity,t=-Infinity;
+    for (const obj of meshes) {
+      const attr=obj.geometry.attributes.position;
+      // Compute the two linear forms once per object, then scan the local vertices.
+      const m=obj.matrixWorld.elements;
+      const axis=a=>[a.x*m[0]+a.y*m[1]+a.z*m[2],a.x*m[4]+a.y*m[5]+a.z*m[6],a.x*m[8]+a.y*m[9]+a.z*m[10],a.dot(p.set(m[12],m[13],m[14]).sub(controls.target))];
+      const X=axis(right),Y=axis(up);
+      for(let i=0;i<attr.count;i++){
+        const a=attr.getX(i),d=attr.getY(i),e=attr.getZ(i);
+        const x=X[0]*a+X[1]*d+X[2]*e+X[3],y=Y[0]*a+Y[1]*d+Y[2]*e+Y[3];
+        if (x<l) l=x; if (x>r) r=x; if (y<b) b=y; if (y>t) t=y;
+      }
+    }
+    if(Number.isFinite(l)) {
+      const half=Math.max((t-b)*.57,(r-l)*.553/aspect),cx=(l+r)/2,cy=(b+t)/2;
+      camera.left=cx-half*aspect;camera.right=cx+half*aspect;camera.top=cy+half;camera.bottom=cy-half;
+      camera.updateProjectionMatrix();
+    }
+  }
+  renderer.render(scene, camera);
+}
+controls.addEventListener('change', render);
+function setView(view) {
+  camera.position.copy(center).addScaledVector(views[view], 4);
+  controls.update();
+  render();
+}
+for (const button of viewButtons) button.onclick = () => setView(button.dataset.view);
+
+const cache = new Map();
+const visorNames = new Set(['Visor']);
+let current, parts, owners, meshes, selected;
+let visorVisible = true;
+let aspect = 1, spread = 0, widthNeeded = .95;
+const heightNeeded = 1.155;
+const expansion = .92;
+function frame() {
+  const height = Math.max(heightNeeded, widthNeeded / aspect) * (1 + spread * expansion);
+  camera.top = height / 2;
+  camera.bottom = -camera.top;
+  camera.right = camera.top * aspect;
+  camera.left = -camera.right;
+  camera.updateProjectionMatrix();
+  render();
+}
+function resize() {
+  if (staticMode) return;
+  const { clientWidth: w, clientHeight: h } = canvas;
+  if (!w || !h) return;
+  aspect = w / h;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(w, h, false);
+  frame();
+}
+if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(canvas);
+window.addEventListener('resize', resize);
+resize();
+
+function prepare(model) {
+  const parts = new Map(), owners = new Map();
+  model.updateMatrixWorld(true);
+  const bounds = new THREE.Box3(), box = new THREE.Box3();
+  model.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    for (const material of [].concat(mesh.material)) {
+      if (!material.isMeshStandardMaterial) continue;
+      // Keep metallic details visible without an environment map.
+      material.roughness = Math.max(.46, material.roughness);
+      material.metalness = Math.min(.52, material.metalness);
+    }
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    box.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+    bounds.union(box);
+    // GLTFLoader maps extras.part to userData. The nearest tag wins.
+    let node = mesh;
+    while (node && !(typeof node.userData.part === 'string' && node.userData.part.trim())) node = node.parent;
+    if (!node) return;
+    if (!parts.has(node)) parts.set(node, { box: new THREE.Box3(), rest: node.position.clone(), meshes: [] });
+    const part = parts.get(node);
+    part.box.union(box);
+    part.meshes.push(mesh);
+    owners.set(mesh, node);
+  });
+  if (bounds.isEmpty()) throw new Error('模型没有可见网格');
+  // Both poses stand on y=0 at unit height. Keep the same pivot when switching.
+  const widthNeeded = 1.08 * Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
+  const offsets = { Bridge:[0,.31,0], Patch:[0,.17,.26], Bill:[0,.04,.24], Crown:[0,.1,0], Visor:[0,0,.25], Eyes:[0,0,.02], Pack:[0,0,-.18], Miniature:[.12,-.025,.21], Waist:[0,-.025,.08], Straps:[0,0,.18], Curls:[0,.06,-.14] };
+  for (const [node,part] of parts) {
+    part.shift = part.box.getCenter(new THREE.Vector3()).sub(center).multiplyScalar(expansion);
+    if (offsets[node.name]) part.shift.add(new THREE.Vector3(...offsets[node.name]));
+  }
+  for (const [node, part] of parts) {
+    // Remove inherited displacement, then convert the world vector to parent space.
+    let ancestor = node.parent;
+    while (ancestor && !parts.has(ancestor)) ancestor = ancestor.parent;
+    part.local = part.shift.clone();
+    if (ancestor) part.local.sub(parts.get(ancestor).shift);
+    if (node.parent) part.local.applyMatrix3(new THREE.Matrix3().setFromMatrix4(node.parent.matrixWorld).invert());
+  }
+  const visorNodes = [...parts.keys()].filter(node => visorNames.has(node.name));
+  return { model, parts, owners, visorNodes, widthNeeded };
+}
+
+let animation, finishTimer;
+function separate(open, instant = false) {
+  clearTimeout(finishTimer);
+  if (animation != null) cancelAnimationFrame(animation);
+  split.setAttribute('aria-pressed', String(open));
+  const from = spread, start = performance.now();
+  const animate = !instant && typeof requestAnimationFrame === 'function' &&
+    typeof cancelAnimationFrame === 'function' && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const duration = animate ? 420 : 0;
+  function step(now) {
+    const t = duration ? Math.max(0, Math.min(1, (now - start) / duration)) : 1;
+    spread = THREE.MathUtils.lerp(from, Number(open), t * t * (3 - 2 * t));
+    let floor = 0;
+    for (const [node, part] of parts) {
+      node.position.copy(part.rest).addScaledVector(part.local, spread);
+      floor = Math.min(floor, part.box.min.y + part.shift.y * spread);
+    }
+    shadow.position.y = floor - .002;
+    shadow.material.opacity = 1 - .7 * spread;
+    shadow.scale.setScalar(1 + spread * expansion);
+    frame();
+    animation = t < 1 ? requestAnimationFrame(step) : null;
+  }
+  step(start);
+  // Backgrounded embedded views sometimes suspend frame callbacks mid-transition.
+  if (animate) finishTimer = setTimeout(() => {
+    if (animation == null) return;
+    cancelAnimationFrame(animation);
+    step(start + duration + 1);
+  }, duration + 80);
+}
+split.onclick = () => separate(split.getAttribute('aria-pressed') !== 'true');
+
+// Highlight copies only: the GLB can share materials between unrelated parts.
+const originals = new Map();
+function highlight(material) {
+  const copy = material.clone();
+  if (copy.emissive) copy.emissive.add(new THREE.Color(0xa74324));
+  else if (copy.color) copy.color.lerp(new THREE.Color(0xff934f), .24);
+  return copy;
+}
+function select(node) {
+  if (node && !parts.get(node).meshes.some(mesh => meshes.includes(mesh))) node = null;
+  selected = node;
+  for (const [mesh, original] of originals) {
+    for (const copy of [].concat(mesh.material)) copy.dispose();
+    mesh.material = original;
+  }
+  originals.clear();
+  label.textContent = node ? node.userData.part : '点选查看部件';
+  label.classList.toggle('chosen', !!node);
+  if (node) {
+    for (const mesh of parts.get(node).meshes) {
+      originals.set(mesh, mesh.material);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(highlight) : highlight(mesh.material);
+    }
+  }
+  render();
+}
+function showVisor(visible) {
+  visorVisible = visible;
+  for (const node of current.visorNodes) node.visible = visible;
+  // Raycaster does not exclude descendants of hidden groups on its own.
+  meshes = [];
+  current.model.traverseVisible(node => { if (node.isMesh) meshes.push(node) });
+  visor.setAttribute('aria-pressed',String(!visible));
+  const action = visible ? '隐藏风镜' : '显示风镜';
+  visor.title = $('#visor span').textContent = action;
+  visor.setAttribute('aria-label', action);
+  $('#visor-off').style.display = visible ? '' : 'none';
+}
+visor.onclick = () => {
+  showVisor(!visorVisible);
+  select(selected);
+};
+
+const ray = new THREE.Raycaster(), pointer = new THREE.Vector2();
+let press;
+canvas.addEventListener('pointerdown', e => { press = current && e.isPrimary && e.button === 0 ? e : null });
+canvas.addEventListener('pointermove', e => {
+  if (press && Math.hypot(e.clientX - press.clientX, e.clientY - press.clientY) > 5) press = null;
+});
+canvas.addEventListener('pointercancel', () => { press = null });
+canvas.addEventListener('pointerup', e => {
+  if (!press || e.pointerId !== press.pointerId) return;
+  press = null;
+  const r = canvas.getBoundingClientRect();
+  pointer.set(2 * (e.clientX - r.left) / r.width - 1, 1 - 2 * (e.clientY - r.top) / r.height);
+  ray.setFromCamera(pointer, camera);
+  const hit = ray.intersectObjects(meshes, false)[0];
+  select(hit && owners.get(hit.object));
+});
+$('#reset').onclick = () => {
+  showVisor(true);
+  camera.zoom = 1;
+  separate(false, true);
+  setView('home');
+  select();
+};
+
+// The model and each embedded PNG are decoded directly. No fetch(blob:...) or external CDN.
+const loader = new GLTFLoader();
+async function decodeImage(data, type) {
+  if (typeof createImageBitmap === 'function') {
+    try { return await createImageBitmap(new Blob([data], {type}), {colorSpaceConversion:'none',imageOrientation:'none'}); }
+    catch (_) { /* Older WebViews: use the native image element instead. */ }
+  }
+  const u8 = new Uint8Array(data); let binary='';
+  for (let i=0; i<u8.length; i+=16384) binary+=String.fromCharCode(...u8.subarray(i,i+16384));
+  return new Promise((resolve,reject)=>{
+    const image=new Image(); image.onload=()=>resolve(image);
+    image.onerror=()=>reject(new Error('内嵌图片解码失败'));
+    image.src=`data:${type};base64,${btoa(binary)}`;
+  });
+}
+loader.register(parser=>({
+  name:'SniperEmbeddedPNG',
+  loadTexture(index) {
+    const def=parser.json.textures[index];
+    const src=parser.json.images[def.source];
+    if (!src || src.bufferView===undefined || src.mimeType!=='image/png') return null;
+    return parser.getDependency('bufferView',src.bufferView).then(async bytes=>{
+      let texture;
+      try {
+        texture=new THREE.Texture(await decodeImage(bytes,src.mimeType));
+      } catch (err) {
+        console.warn('贴图解码失败，改用布料底色',src.name,err);
+        const rgb=src.name==='Sage'?[131,115,79,255]:[149,131,101,255];
+        texture=new THREE.DataTexture(new Uint8Array(rgb),1,1);
+        texture.userData.flatFallback=true;
+      }
+      texture.name=src.name;texture.flipY=false;
+      texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.needsUpdate=true;
+      parser.associations.set(texture,{textures:index});
+      return texture;
+    });
+  }
+}));
+
+function enableViewer(enabled) {
+  controls.enabled = enabled;
+  for (const button of viewButtons) button.disabled = !enabled;
+  $('#reset').disabled = !enabled;
+}
+function showPose(next, button) {
+  // An embedded tab can have zero layout size when the module first runs.
+  resize();
+  press = null;
+  const previous = selected;
+  if (current) {
+    select();
+    scene.remove(current.model);
+  }
+  current = next;
+  ({ parts, owners, widthNeeded } = next);
+  visor.disabled = !next.visorNodes.length;
+  showVisor(visorVisible);
+  scene.add(next.model, shadow);
+  split.disabled = parts.size < 2;
+  separate(!split.disabled && split.getAttribute('aria-pressed') === 'true', true);
+  if (previous) {
+    select([...parts.keys()].find(node => node.name === previous.name && node.userData.part === previous.userData.part));
+  }
+  $('#poster').hidden = true;
+  const flat = meshes.some(m => [].concat(m.material).some(mat => mat.map && mat.map.userData.flatFallback));
+  $('#mode').textContent = flat ? '3D · 纯色' : '3D';
+  updateLinks(button);
+  for (const pose of poses) pose.setAttribute('aria-pressed', String(pose === button));
+}
+
+async function switchPose(button) {
+  const file = button.dataset.file;
+  let phase='读取模型';
+  if (current && current === cache.get(file)) {
+    status.hidden = true;
+    return;
+  }
+  for (const pose of poses) pose.disabled = true;
+  status.classList.toggle('switching', !!current);
+  status.textContent = `正在载入${button.textContent}…`;
+  status.hidden = false;
+  try {
+    // Prepare off-scene so a failed request leaves the previous pose usable.
+    if (!cache.has(file)) {
+      const input=await readModel(file);
+      const header = new DataView(input);
+      if (input.byteLength < 20 || header.getUint32(0, true) !== 0x46546c67) throw new Error(file + ' 不是有效的 GLB 文件');
+      if (header.getUint32(4, true) !== 2) throw new Error(file + ' 不是 GLB 2.0 格式');
+      if (header.getUint32(8, true) !== input.byteLength) throw new Error(file + ' 数据不完整');
+      phase='解析模型';
+      const gltf = await loader.parseAsync(input,'');
+      phase='检查分件';
+      cache.set(file, prepare(gltf.scene));
+    }
+    phase='三维显示';
+    if (staticMode) return;
+    showPose(cache.get(file), button);
+    status.hidden = true;
+  } catch (error) {
+    console.error(phase,error);
+    cache.delete(file);
+    const message=`${phase}失败：${String(error.message||error).slice(0,110)}`;
+    if (!current || phase==='三维显示') {fallback(message); return;}
+    status.textContent = message;
+    const retry = document.createElement('button');
+    retry.textContent = '重试';
+    retry.onclick = () => switchPose(button);
+    status.append(retry);
+    if (current) {
+      const dismiss = document.createElement('button');
+      dismiss.textContent = '关闭';
+      dismiss.onclick = () => { status.hidden = true };
+      status.append(dismiss);
+    }
+  } finally {
+    for (const pose of poses) pose.disabled = false;
+    if (!staticMode) enableViewer(!!current);
+  }
+}
+for (const pose of poses) pose.onclick = () => switchPose(pose);
+enableViewer(false);
+return switchPose(poses[0]);
+}
+
+function fallback(reason) {
+  if (staticMode) return;
+  staticMode = true;
+  $('main').classList.add('still');
+  const poster = $('#poster');
+  poster.hidden = false;
+  canvas.style.visibility = 'hidden';
+  $('#mode').textContent = '静态';
+  $('.hint').style.display = 'none';
+  label.textContent = '静态多视图';
+  split.disabled = visor.disabled = true;
+  split.setAttribute('aria-pressed','false');
+  visor.setAttribute('aria-pressed','false');
+  let choice = Array.from(poses).find(p => p.getAttribute('aria-pressed') === 'true') || poses[0];
+  const names = {home:'Portrait', front:'Front', side:'Side', back:'Back'};
+  let view = 'home';
+  function refresh() {
+    for (const p of poses) p.setAttribute('aria-pressed', String(p === choice));
+    for (const b of viewButtons) b.setAttribute('aria-pressed', String(b.dataset.view === view));
+    const file = (choice === poses[0] ? '' : 'A_') + names[view] + '.webp';
+    poster.src = assetUrl(file);
+    poster.alt = choice.textContent + ' · ' + Array.from(viewButtons).find(b => b.dataset.view === view).textContent;
+    updateLinks(choice);
+  }
+  for (const p of poses) {
+    p.disabled = false;
+    p.onclick = () => { choice = p; refresh(); };
+  }
+  for (const b of viewButtons) {
+    b.disabled = false;
+    b.onclick = () => { view = b.dataset.view; refresh(); };
+  }
+  $('#reset').disabled = false;
+  $('#reset').onclick = () => { view = 'home'; refresh(); };
+  status.hidden = false;
+  status.textContent = reason + '，已切换静态视图。';
+  const again = document.createElement('button');
+  again.textContent = '重试 3D';
+  again.onclick = () => location.reload();
+  status.append(again);
+  refresh();
+}
+
+if (embedded) {
+  try {
+    fileData = JSON.parse(embedded.textContent);
+    if (!fileData || !fileData['Portrait.webp']) throw new Error('missing embedded images');
+    embedded.textContent = '';
+  } catch (error) {
+    status.textContent = '离线文件不完整，请重新下载或从完整工程包中解压。';
+    return () => {};
+  }
+} else if (location.protocol === 'file:') {
+  fallback('工程页需要本地服务，请打开 Sniper_Offline.html 或运行 start_preview.cmd 后访问 /web/sniper.html');
+  return () => {};
+}
+const startup = setTimeout(() => fallback('三维脚本未启动，请用系统浏览器打开完整离线页'), 10000);
+return async (THREE, GLTFLoader, OrbitControls) => {
+  clearTimeout(startup);
+  if (staticMode) return;
+  const guard = setTimeout(() => fallback('首次加载超时'), 20000);
+  try { await startViewer(THREE, GLTFLoader, OrbitControls); }
+  catch (error) { fallback('初始化失败：' + String(error.message || error).slice(0,110)); }
+  finally { clearTimeout(guard); }
+};
+})();
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+launchSniper(THREE, GLTFLoader, OrbitControls);
+</script>
+</body>
+</html>

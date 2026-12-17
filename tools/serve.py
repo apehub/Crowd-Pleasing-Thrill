@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHARED = ('web', 'gltf_out', 'gltf_anim_v2', 'assets_png', 'audio', 'flipbooks', 'text_utf8')
 TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
          '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.glb': 'model/gltf-binary',
-         '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.png': 'image/png', '.css': 'text/css; charset=utf-8',
+         '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.png': 'image/png', '.webp': 'image/webp', '.css': 'text/css; charset=utf-8',
          '.tsv': 'text/plain; charset=utf-8', '.csv': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8'}
 RANGE = re.compile(r'bytes=(\d*)-(\d*)$')
 
